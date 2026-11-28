@@ -87,3 +87,29 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:fuzz
+
+  coverage:
+    name: Coverage Gate (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mongory-js
+      - name: Checkout mongory-spec
+        uses: actions/checkout@v4
+        with:
+          repository: mongoryhq/mongory-spec
+          ref: v0.3.0
+          path: mongory-spec
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mongory-js/package-lock.json
+      - name: Run coverage gate (lines >= 95%, branches >= 90%)
+        working-directory: mongory-js
+        env:
+          MONGORY_SPEC_DIR: ${{ github.workspace }}/mongory-spec
+        run: |
+          npm ci
+          npm run test:coverage
