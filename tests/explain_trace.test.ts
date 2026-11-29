@@ -438,3 +438,17 @@ test("lazy arrayRecord build re-sorts sibling matchers in And, Or, and nested ar
     ],
   );
 });
+
+test("trace and traceTree propagate MISSING for nested $exists: false on missing/non-object parents", () => {
+  const m = compileMatcher({ "a.b.c": { $exists: false } });
+  for (const rec of [{}, { a: {} }, { a: null }, { a: 123 }]) {
+    const tr = m.trace(rec);
+    assert.equal(tr.matched, true);
+    assert.match(tr.trace, /Exists\(false\)/);
+    const tree = m.traceTree(rec);
+    assert.equal(tree.matched, true);
+    assert.equal(tree.tree.status, "PASS");
+  }
+  assert.equal(m.trace(null).matched, false);
+  assert.equal(m.traceTree(null).matched, false);
+});

@@ -262,7 +262,12 @@ function buildElementCondition(ctx: CompileContext, operator: string, condition:
     throw invalidCondition(`${operator} needs an object, got ${describeType(condition)}`);
   }
   ctx.addNode();
-  return ctx.hooks.buildHashCondition(ctx, condition as Condition);
+  const savedField = ctx.resetField();
+  try {
+    return ctx.hooks.buildHashCondition(ctx, condition as Condition);
+  } finally {
+    ctx.restoreField(savedField);
+  }
 }
 
 export function buildElemMatchNode(ctx: CompileContext, condition: unknown): MatcherNode {

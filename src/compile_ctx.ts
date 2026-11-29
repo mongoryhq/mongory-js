@@ -17,6 +17,7 @@ export class CompileContext {
   readonly enforceLimits: boolean;
   depth = 0;
   nodes = 0;
+  fieldDepth = 0;
 
   constructor(
     cfg: CompileConfig,
@@ -71,6 +72,30 @@ export class CompileContext {
 
   leave(prev: number): void {
     this.depth = prev;
+  }
+
+  inField(): boolean {
+    return this.fieldDepth > 0;
+  }
+
+  enterField(): void {
+    this.fieldDepth++;
+  }
+
+  leaveField(): void {
+    if (this.fieldDepth > 0) {
+      this.fieldDepth--;
+    }
+  }
+
+  resetField(): number {
+    const saved = this.fieldDepth;
+    this.fieldDepth = 0;
+    return saved;
+  }
+
+  restoreField(saved: number): void {
+    this.fieldDepth = saved;
   }
 }
 

@@ -20,6 +20,7 @@ export interface MatcherNode {
   explainTree(order?: number): ExplainNode;
   traceTree(record: unknown, order?: number): TraceNode;
   setParent?(parent: PriorityParent): void;
+  readonly propagatesMissing?: boolean;
 }
 
 export interface NodeTreeMeta {

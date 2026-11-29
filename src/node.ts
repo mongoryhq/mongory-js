@@ -47,6 +47,8 @@ const BUILTIN_BUILDERS: ReadonlyMap<string, OperatorBuilder> = (() => {
 const ELEMENT_OPERATORS = new Set(["$gt", "$gte", "$lt", "$lte", "$regex"]);
 
 class NullNode implements MatcherNode {
+  readonly propagatesMissing = true;
+
   match(record: unknown): boolean {
     return record === null || record === undefined || record === MISSING;
   }
@@ -80,12 +82,15 @@ class NullNode implements MatcherNode {
 
 class FieldNode implements MatcherNode, PriorityParent {
   private parent?: PriorityParent;
+  readonly propagatesMissing: boolean;
 
   constructor(
     protected readonly field: string,
     protected readonly index: number | undefined,
     protected readonly literal: MatcherNode,
+    protected readonly isNested: boolean,
   ) {
+    this.propagatesMissing = literal.propagatesMissing === true;
     literal.setParent?.(this);
   }
 
@@ -136,6 +141,9 @@ class FieldNode implements MatcherNode, PriorityParent {
   match(record: unknown): boolean {
     const val = this.extract(record);
     if (val === INVALID_CONTAINER) {
+      if (this.isNested && this.propagatesMissing) {
+        return this.literal.match(MISSING);
+      }
       return false;
     }
     return this.literal.match(val);
@@ -152,6 +160,9 @@ class FieldNode implements MatcherNode, PriorityParent {
   trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean {
     const val = this.extract(record);
     if (val === INVALID_CONTAINER) {
+      if (this.isNested && this.propagatesMissing) {
+        return traceWrapped(MISSING, lines, prefix, isLast, isRoot, `Field(${JSON.stringify(this.field)})`, this.literal, false);
+      }
       writeTreeLine(
         lines,
         prefix,
@@ -178,6 +189,12 @@ class FieldNode implements MatcherNode, PriorityParent {
     const label = `Field(${JSON.stringify(this.field)})`;
     const val = this.extract(record);
     if (val === INVALID_CONTAINER) {
+      if (this.isNested && this.propagatesMissing) {
+        return traceWrappedTree(this, MISSING, "field", label, this.literal, false, {
+          order,
+          field: this.field,
+        });
+      }
       return makeTraceNode(
         "field",
         false,
@@ -202,9 +219,10 @@ class ExtFieldNode extends FieldNode {
     field: string,
     index: number | undefined,
     literal: MatcherNode,
+    isNested: boolean,
     private readonly cfg: CompileConfig,
   ) {
-    super(field, index, literal);
+    super(field, index, literal, isNested);
   }
 
   protected override extract(record: unknown): unknown | typeof INVALID_CONTAINER {
@@ -221,11 +239,13 @@ class ExtFieldNode extends FieldNode {
 class LiteralNode implements MatcherNode, PriorityParent {
   protected arrayRecord: MatcherNode | undefined;
   private parent?: PriorityParent;
+  readonly propagatesMissing: boolean;
 
   constructor(
     protected readonly condition: unknown,
     protected readonly dispatched: MatcherNode,
   ) {
+    this.propagatesMissing = dispatched.propagatesMissing === true;
     dispatched.setParent?.(this);
   }
 
@@ -344,12 +364,19 @@ class ExtLiteralNode extends LiteralNode {
 
 function buildFieldNode(ctx: CompileContext, field: string, condition: unknown): MatcherNode {
   ctx.addNode();
-  const literal = buildLiteral(ctx, condition);
+  const isNested = ctx.inField();
+  ctx.enterField();
+  let literal: MatcherNode;
+  try {
+    literal = buildLiteral(ctx, condition);
+  } finally {
+    ctx.leaveField();
+  }
   const index = parseIndexKey(field);
   if (ctx.cfg.hasFieldHooks()) {
-    return new ExtFieldNode(field, index, literal, ctx.cfg);
+    return new ExtFieldNode(field, index, literal, isNested, ctx.cfg);
   }
-  return new FieldNode(field, index, literal);
+  return new FieldNode(field, index, literal, isNested);
 }
 
 export function buildLiteral(ctx: CompileContext, condition: unknown): MatcherNode {

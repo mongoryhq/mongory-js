@@ -26,12 +26,18 @@ function resortGroupChildren(children: ReadonlyArray<MatcherNode>): ReadonlyArra
 export class AllOfNode implements MatcherNode, PriorityParent {
   private parent?: PriorityParent;
   private _children: ReadonlyArray<MatcherNode>;
+  readonly propagatesMissing: boolean;
 
   constructor(children: ReadonlyArray<MatcherNode>) {
     this._children = children;
+    let propagates = false;
     for (let i = 0; i < children.length; i++) {
       children[i].setParent?.(this);
+      if (children[i].propagatesMissing === true) {
+        propagates = true;
+      }
     }
+    this.propagatesMissing = propagates;
   }
 
   get children(): ReadonlyArray<MatcherNode> {
@@ -91,12 +97,18 @@ export class AllOfNode implements MatcherNode, PriorityParent {
 export class AnyOfNode implements MatcherNode, PriorityParent {
   private parent?: PriorityParent;
   private _children: ReadonlyArray<MatcherNode>;
+  readonly propagatesMissing: boolean;
 
   constructor(children: ReadonlyArray<MatcherNode>) {
     this._children = children;
+    let propagates = false;
     for (let i = 0; i < children.length; i++) {
       children[i].setParent?.(this);
+      if (children[i].propagatesMissing === true) {
+        propagates = true;
+      }
     }
+    this.propagatesMissing = propagates;
   }
 
   get children(): ReadonlyArray<MatcherNode> {

@@ -15,11 +15,15 @@ import { CompileConfig } from "../options.js";
 import { ExplainNode, MISSING, TraceNode, isRecordObject, sortedOwnKeys } from "../types.js";
 
 export class ConvValueNode implements MatcherNode {
+  readonly propagatesMissing: boolean;
+
   constructor(
     private readonly cfg: CompileConfig,
     private readonly inner: MatcherNode,
     private readonly fixedLabel?: string,
-  ) {}
+  ) {
+    this.propagatesMissing = inner.propagatesMissing === true;
+  }
 
   match(record: unknown): boolean {
     if (record === MISSING || record === null || record === undefined) {
