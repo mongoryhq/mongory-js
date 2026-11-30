@@ -215,3 +215,11 @@ test("compile snapshots input conditions against caller mutation", () => {
   assert.equal(m.match({ tags: "ts" }), true);
   assert.equal(m.match({ tags: "evil" }), false);
 });
+
+test("field-level empty $elemMatch still needs an element", () => {
+  const m = compileMatcher({ tags: { $elemMatch: {} } });
+  assert.equal(m.match({ tags: [] }), false);
+  assert.equal(m.match({ tags: [1] }), true);
+  assert.equal(m.match({ tags: [{}] }), true);
+  assert.equal(m.match({}), false);
+});

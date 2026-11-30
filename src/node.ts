@@ -480,6 +480,7 @@ function isElementOperator(key: string, value: unknown): boolean {
 function splitArrayCondition(ctx: CompileContext, condition: Condition): Condition {
   const parsed: Condition = {};
   const elem: Condition = {};
+  let explicitElemMatch = false;
 
   for (const key of sortedOwnKeys(condition)) {
     const value = condition[key];
@@ -491,6 +492,7 @@ function splitArrayCondition(ctx: CompileContext, condition: Condition): Conditi
       setOwnProp(parsed, key, value);
     } else if (key === "$elemMatch") {
       if (isPlainObject(value)) {
+        explicitElemMatch = true;
         for (const ek of sortedOwnKeys(value)) {
           setOwnProp(elem, ek, value[ek]);
         }
@@ -514,7 +516,8 @@ function splitArrayCondition(ctx: CompileContext, condition: Condition): Conditi
     }
   }
 
-  if (Object.keys(elem).length > 0) {
+  // An explicit $elemMatch still needs an element, even when its condition is empty.
+  if (explicitElemMatch || Object.keys(elem).length > 0) {
     setOwnProp(parsed, "$elemMatch", elem);
   }
   return parsed;
