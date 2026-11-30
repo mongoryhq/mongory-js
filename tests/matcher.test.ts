@@ -202,7 +202,7 @@ test("undefined own properties and class instance records", () => {
   assert.equal(matchCondition({ age: { $exists: false } }, bob), true);
   assert.equal(matchCondition({ age: { $exists: true } }, bob), false);
   assert.equal(matchCondition({ age: null }, bob), true);
-  assert.equal(matchCondition({ age: { $eq: null } }, bob), false);
+  assert.equal(matchCondition({ age: { $eq: null } }, bob), true);
   assert.equal(matchCondition({ age: { $eq: null } }, { age: null }), true);
 });
 
@@ -222,4 +222,57 @@ test("field-level empty $elemMatch still needs an element", () => {
   assert.equal(m.match({ tags: [1] }), true);
   assert.equal(m.match({ tags: [{}] }), true);
   assert.equal(m.match({}), false);
+});
+
+test("null conditions match explicit null and missing; null negations apply to the whole path", () => {
+  // $eq: null and a null $in item behave like literal null
+  for (const cond of [{ a: null }, { a: { $eq: null } }, { a: { $in: [null, 7] } }]) {
+    assert.equal(matchCondition(cond, {}), true, JSON.stringify(cond));
+    assert.equal(matchCondition(cond, { a: null }), true, JSON.stringify(cond));
+    assert.equal(matchCondition(cond, { a: [1, null] }), true, JSON.stringify(cond));
+    assert.equal(matchCondition(cond, { a: 1 }), false, JSON.stringify(cond));
+  }
+
+  // Nested $ne: null and $nin with null are NOT of the positive form over the path
+  const ne = compileMatcher({ "a.b": { $ne: null } });
+  for (const rec of [{}, { a: 1 }, { a: [{ b: 1 }, {}] }, { a: { b: [1, null] } }]) {
+    assert.equal(ne.match(rec), false, JSON.stringify(rec));
+  }
+  assert.equal(ne.match({ a: { b: 2 } }), true);
+  assert.equal(ne.match({ a: [{ b: 1 }] }), true);
+  const nin = compileMatcher({ a: { b: { $nin: [1, null] } } });
+  assert.equal(nin.match({ a: [{ b: 2 }, {}] }), false);
+  assert.equal(nin.match({ a: [{ b: 2 }] }), true);
+  assert.equal(nin.match({ a: 1 }), false);
+
+  // Positive parts and non-null negations stay on the field next to the lifted negation
+  const mixed = compileMatcher({ a: { b: { $gt: 1, $ne: null }, c: { $ne: 5 } } });
+  assert.equal(mixed.match({ a: { b: 3, c: 4 } }), true);
+  assert.equal(mixed.match({ a: { b: 3, c: 5 } }), false);
+  assert.equal(mixed.match({ a: [{ b: 3, c: 4 }, { c: 4 }] }), false);
+  const twoNegs = compileMatcher({ a: { $ne: null, $nin: [null, 2] } });
+  assert.equal(twoNegs.explainTree().kind, "and");
+  assert.equal(twoNegs.match({ a: 3 }), true);
+  assert.equal(twoNegs.match({ a: 2 }), false);
+
+  // The lifted negation never matches a record that cannot hold fields
+  for (const rec of [null, 1, "x", new Date(0)]) {
+    assert.equal(ne.match(rec), false, String(rec));
+    assert.equal(ne.trace(rec).matched, false, String(rec));
+    assert.equal(ne.traceTree(rec).matched, false, String(rec));
+  }
+  const elem = compileMatcher({ a: { $elemMatch: { b: { $ne: null } } } });
+  assert.equal(elem.match({ a: [1, 2] }), false);
+  assert.equal(elem.match({ a: [1, { b: 0 }] }), true);
+
+  // Nested fields pass MISSING down to any condition
+  assert.equal(matchCondition({ "a.b": { $ne: 5 } }, { a: 1 }), true);
+  assert.equal(matchCondition({ "a.b": { $present: false } }, { a: 1 }), true);
+});
+
+test("$ne: null outside a field path negates the null condition", () => {
+  assert.equal(matchCondition({ a: { $not: { $ne: null } } }, {}), true);
+  assert.equal(matchCondition({ a: { $not: { $ne: null } } }, { a: 1 }), false);
+  assert.equal(matchCondition({ a: { $elemMatch: { $ne: null } } }, { a: [null, 1] }), true);
+  assert.equal(matchCondition({ a: { $elemMatch: { $ne: null } } }, { a: [null] }), false);
 });

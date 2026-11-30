@@ -107,8 +107,11 @@ test("large $in / $nin Set lookup accuracy with mixed types, NaN, -0, bigint, Da
     assert.equal(mIn.match({ v: miss }), false, `expected $in miss for ${String(miss)}`);
     assert.equal(mNin.match({ v: miss }), true, `expected $nin hit for ${String(miss)}`);
   }
-  assert.equal(mIn.match({}), false);
-  assert.equal(mNin.match({}), true);
+  // A null item also matches a missing field
+  assert.equal(mIn.match({}), true);
+  assert.equal(mNin.match({}), false);
+  const mInNoNull = compile({ v: { $in: items.slice(1) } });
+  assert.equal(mInNoNull.match({}), false);
 });
 
 test("cyclic condition detection vs non-cyclic shared DAG refs", () => {

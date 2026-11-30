@@ -194,8 +194,10 @@ class StringInNode implements MatcherNode {
   }
 }
 
+/** A null item also matches a missing field, as in MongoDB. */
 class InNode implements MatcherNode {
   readonly lookup: InLookup | undefined;
+  readonly hasNull: boolean;
 
   constructor(
     readonly items: ReadonlyArray<unknown>,
@@ -204,9 +206,13 @@ class InNode implements MatcherNode {
     if (items.length >= IN_SET_THRESHOLD) {
       this.lookup = buildInLookup(items);
     }
+    this.hasNull = items.includes(null);
   }
 
   contains(v: unknown): boolean {
+    if (v === MISSING || v === undefined) {
+      return this.hasNull;
+    }
     if (this.lookup) {
       return lookupContains(this.lookup, v);
     }
@@ -275,7 +281,7 @@ class InConvNode implements MatcherNode {
 
   private contains(v: unknown): boolean {
     if (v === MISSING || v === undefined) {
-      return false;
+      return this.base.hasNull;
     }
     if (v !== null) {
       const converted = this.cfg.applyConverter(v);

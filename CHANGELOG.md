@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Align with `mongory-spec` v0.5.0 null semantics:
+  - `$eq: null` and a `null` item in `$in` match a missing field, like literal `null`. Null conditions apply registered converters.
+  - `$ne: null` and `$nin` with a `null` item on a field path (including under sub-fields) compile to the negation of `$eq: null` / `$in` over the whole path, so arrays and missing or non-object parents along the path behave as in MongoDB. The negation never matches a record that cannot hold fields. `explainTree` / `traceTree` show a `Not` node wrapping the field for these. Elsewhere (e.g. under `$not` or `$elemMatch`), `$ne: null` negates the null condition.
+  - Nested fields always pass missing down to their condition when a parent is missing or not a container.
+
 ## 0.2.0 (2026-11-23)
 
 ### Added

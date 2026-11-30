@@ -157,7 +157,7 @@ const orderMatcher = mongory.compile(
 
 - **All 17 Mongory operators**: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$exists`, `$present`, `$and`, `$or`, `$not`, `$elemMatch`, `$every`, `$size`, `$regex` (`$options`: `i`, `m`, `s`).
 - **Edge-case fidelity**: `null` vs `MISSING`, dot notation & escaped dots (`\.`), canonical array index keys (`"0"`, `"-1"` vs `"01"`), implicit `$elemMatch`, stateless `RegExp` cloning (`/g` & `/y` safe), exact `number` vs `bigint` comparisons without `2^53` precision loss, `Date` & `Uint8Array` support, O(1) bucketed `Set` lookup for `$in`/`$nin` (`>= 16` items).
-- **Differences from MongoDB**: `$every` (returns `false` on `[]`) and `$present` are Mongory extensions; `$options` only permits `i`/`m`/`s`; unknown `$` keys fail compilation; aggregation (`$expr`), `$type`, `$mod`, geospatial, and update operators are not included. See [`mongory-spec` Differences from MongoDB](https://github.com/mongoryhq/mongory-spec#37-differences-from-mongodb-query-syntax).
+- **Differences from MongoDB**: Mongory is MongoDB-style, not MongoDB-compatible. A nested object condition matches a subset of fields (use `$eq` for an exact document), several comparisons on one array field must hold for the same element, and negative indexes count from the end of an array. `$every`, `$present`, field-level `$and`/`$or`/`$nor`, and `$size` with operators are Mongory extensions. Full list with examples: [Differences from MongoDB](https://github.com/mongoryhq/mongory-spec/blob/main/docs/mongodb-differences.md).
 
 ## Development & Conformance
 

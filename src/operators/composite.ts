@@ -4,7 +4,10 @@ import {
   PriorityParent,
   explainBranch,
   explainGroupTree,
+  formatTraceValue,
   makeExplainNode,
+  makeTraceNode,
+  markTreeSkipped,
   traceGroup,
   traceGroupTree,
   traceWrapped,
@@ -26,18 +29,12 @@ function resortGroupChildren(children: ReadonlyArray<MatcherNode>): ReadonlyArra
 export class AllOfNode implements MatcherNode, PriorityParent {
   private parent?: PriorityParent;
   private _children: ReadonlyArray<MatcherNode>;
-  readonly propagatesMissing: boolean;
 
   constructor(children: ReadonlyArray<MatcherNode>) {
     this._children = children;
-    let propagates = false;
     for (let i = 0; i < children.length; i++) {
       children[i].setParent?.(this);
-      if (children[i].propagatesMissing === true) {
-        propagates = true;
-      }
     }
-    this.propagatesMissing = propagates;
   }
 
   get children(): ReadonlyArray<MatcherNode> {
@@ -97,18 +94,12 @@ export class AllOfNode implements MatcherNode, PriorityParent {
 export class AnyOfNode implements MatcherNode, PriorityParent {
   private parent?: PriorityParent;
   private _children: ReadonlyArray<MatcherNode>;
-  readonly propagatesMissing: boolean;
 
   constructor(children: ReadonlyArray<MatcherNode>) {
     this._children = children;
-    let propagates = false;
     for (let i = 0; i < children.length; i++) {
       children[i].setParent?.(this);
-      if (children[i].propagatesMissing === true) {
-        propagates = true;
-      }
     }
-    this.propagatesMissing = propagates;
   }
 
   get children(): ReadonlyArray<MatcherNode> {
@@ -230,10 +221,18 @@ export class NoneOfNode implements MatcherNode, PriorityParent {
   }
 }
 
-class NotNode implements MatcherNode, PriorityParent {
+/**
+ * Negates a condition, so it also matches missing fields. `isDocument` is set for negated field
+ * paths in a document context: a record it rejects (null, a scalar, a non-document array
+ * element) never matches, as MongoDB never evaluates a field path against it.
+ */
+export class NotNode implements MatcherNode, PriorityParent {
   private parent?: PriorityParent;
 
-  constructor(private readonly inner: MatcherNode) {
+  constructor(
+    private readonly inner: MatcherNode,
+    private readonly isDocument?: (record: unknown) => boolean,
+  ) {
     inner.setParent?.(this);
   }
 
@@ -245,7 +244,14 @@ class NotNode implements MatcherNode, PriorityParent {
     this.parent?.onChildPriorityChanged();
   }
 
+  private rejects(record: unknown): boolean {
+    return this.isDocument !== undefined && !this.isDocument(record);
+  }
+
   match(record: unknown): boolean {
+    if (this.rejects(record)) {
+      return false;
+    }
     return !this.inner.match(record);
   }
 
@@ -258,6 +264,10 @@ class NotNode implements MatcherNode, PriorityParent {
   }
 
   trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean {
+    if (this.rejects(record)) {
+      writeTreeLine(lines, prefix, isLast, isRoot, `[FAIL] Not | value=${formatTraceValue(record)}`);
+      return false;
+    }
     return traceWrapped(record, lines, prefix, isLast, isRoot, "Not", this.inner, true);
   }
 
@@ -269,6 +279,17 @@ class NotNode implements MatcherNode, PriorityParent {
   }
 
   traceTree(record: unknown, order?: number): TraceNode {
+    if (this.rejects(record)) {
+      return makeTraceNode(
+        "not",
+        false,
+        "Not",
+        this.priority(),
+        record,
+        [markTreeSkipped(this.inner.explainTree(), "non-container")],
+        { order, operator: "$not", detail: "non-container" },
+      );
+    }
     return traceWrappedTree(this, record, "not", "Not", this.inner, true, {
       order,
       operator: "$not",

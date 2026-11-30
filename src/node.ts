@@ -7,8 +7,6 @@ import {
   makeExplainNode,
   makeTraceNode,
   markTreeSkipped,
-  traceLeaf,
-  traceLeafTreeNode,
   traceWrapped,
   traceWrappedTree,
   writeTreeLine,
@@ -16,9 +14,9 @@ import {
 import { cloneStatelessRegExp } from "./normalize.js";
 import { CompileConfig } from "./options.js";
 import { buildElemMatchNode, registerArrayOperators } from "./operators/array.js";
-import { ConvValueNode, EqConvNode, EqNode, buildEqNode } from "./operators/compare.js";
+import { ConvValueNode, EqConvNode, EqNode, buildEqNode, buildNullNode } from "./operators/compare.js";
 import { registerCompareOperators } from "./operators/compare.js";
-import { AllOfNode, AnyOfNode, registerCompositeOperators } from "./operators/composite.js";
+import { AllOfNode, AnyOfNode, NotNode, registerCompositeOperators } from "./operators/composite.js";
 import { buildCustomOpNode } from "./operators/custom.js";
 import { registerExistenceOperators } from "./operators/existence.js";
 import { registerInclusionOperators } from "./operators/inclusion.js";
@@ -28,6 +26,7 @@ import {
   ExplainNode,
   MISSING,
   TraceNode,
+  isFieldContainer,
   isPlainObject,
   parseIndexKey,
   setOwnProp,
@@ -46,43 +45,8 @@ const BUILTIN_BUILDERS: ReadonlyMap<string, OperatorBuilder> = (() => {
 
 const ELEMENT_OPERATORS = new Set(["$gt", "$gte", "$lt", "$lte", "$regex"]);
 
-class NullNode implements MatcherNode {
-  readonly propagatesMissing = true;
-
-  match(record: unknown): boolean {
-    return record === null || record === undefined || record === MISSING;
-  }
-
-  priority(): number {
-    return 2;
-  }
-
-  explain(lines: string[], prefix: string, isLast: boolean, isRoot: boolean): void {
-    writeTreeLine(lines, prefix, isLast, isRoot, "Eq(nil) | NotExists");
-  }
-
-  trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean {
-    return traceLeaf(this, record, lines, prefix, isLast, isRoot, "Eq(nil) | NotExists");
-  }
-
-  explainTree(order?: number): ExplainNode {
-    return makeExplainNode("operator", "Eq(nil) | NotExists", this.priority(), [], {
-      order,
-      operator: "$eq",
-    });
-  }
-
-  traceTree(record: unknown, order?: number): TraceNode {
-    return traceLeafTreeNode(this, record, "operator", "Eq(nil) | NotExists", {
-      order,
-      operator: "$eq",
-    });
-  }
-}
-
 class FieldNode implements MatcherNode, PriorityParent {
   private parent?: PriorityParent;
-  readonly propagatesMissing: boolean;
 
   constructor(
     protected readonly field: string,
@@ -90,7 +54,6 @@ class FieldNode implements MatcherNode, PriorityParent {
     protected readonly literal: MatcherNode,
     protected readonly isNested: boolean,
   ) {
-    this.propagatesMissing = literal.propagatesMissing === true;
     literal.setParent?.(this);
   }
 
@@ -103,7 +66,7 @@ class FieldNode implements MatcherNode, PriorityParent {
   }
 
   protected extract(record: unknown): unknown | typeof INVALID_CONTAINER {
-    if (record === null || record === undefined || record === MISSING || typeof record !== "object") {
+    if (!isFieldContainer(record)) {
       return INVALID_CONTAINER;
     }
     if (Array.isArray(record)) {
@@ -118,19 +81,6 @@ class FieldNode implements MatcherNode, PriorityParent {
       }
       return MISSING;
     }
-    const proto = Object.getPrototypeOf(record);
-    if (proto !== Object.prototype && proto !== null) {
-      if (
-        record instanceof Date ||
-        record instanceof RegExp ||
-        ArrayBuffer.isView(record) ||
-        record instanceof ArrayBuffer ||
-        record instanceof Map ||
-        record instanceof Set
-      ) {
-        return INVALID_CONTAINER;
-      }
-    }
     if (Object.hasOwn(record, this.field)) {
       const val = (record as Record<string, unknown>)[this.field];
       return val === undefined ? MISSING : val;
@@ -141,7 +91,7 @@ class FieldNode implements MatcherNode, PriorityParent {
   match(record: unknown): boolean {
     const val = this.extract(record);
     if (val === INVALID_CONTAINER) {
-      if (this.isNested && this.propagatesMissing) {
+      if (this.isNested) {
         return this.literal.match(MISSING);
       }
       return false;
@@ -160,7 +110,7 @@ class FieldNode implements MatcherNode, PriorityParent {
   trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean {
     const val = this.extract(record);
     if (val === INVALID_CONTAINER) {
-      if (this.isNested && this.propagatesMissing) {
+      if (this.isNested) {
         return traceWrapped(MISSING, lines, prefix, isLast, isRoot, `Field(${JSON.stringify(this.field)})`, this.literal, false);
       }
       writeTreeLine(
@@ -189,7 +139,7 @@ class FieldNode implements MatcherNode, PriorityParent {
     const label = `Field(${JSON.stringify(this.field)})`;
     const val = this.extract(record);
     if (val === INVALID_CONTAINER) {
-      if (this.isNested && this.propagatesMissing) {
+      if (this.isNested) {
         return traceWrappedTree(this, MISSING, "field", label, this.literal, false, {
           order,
           field: this.field,
@@ -239,13 +189,11 @@ class ExtFieldNode extends FieldNode {
 class LiteralNode implements MatcherNode, PriorityParent {
   protected arrayRecord: MatcherNode | undefined;
   private parent?: PriorityParent;
-  readonly propagatesMissing: boolean;
 
   constructor(
     protected readonly condition: unknown,
     protected readonly dispatched: MatcherNode,
   ) {
-    this.propagatesMissing = dispatched.propagatesMissing === true;
     dispatched.setParent?.(this);
   }
 
@@ -362,7 +310,81 @@ class ExtLiteralNode extends LiteralNode {
   }
 }
 
+/**
+ * Compiles a field condition. Null negations (`$ne: null`, `$nin` with a null item), including
+ * ones nested under sub-fields, are lifted out and compiled as the negation of their positive
+ * form over the whole field path, so missing parents and arrays along the path behave as in
+ * MongoDB. Other negative operators are compiled in place.
+ */
 function buildFieldNode(ctx: CompileContext, field: string, condition: unknown): MatcherNode {
+  const { pos, negs } = splitNegations(condition);
+  if (negs.length === 0) {
+    return buildPathFieldNode(ctx, field, condition);
+  }
+  // Field resolvers may turn any object (e.g. a Map) into a document.
+  const isDocument = ctx.inField() ? undefined : ctx.cfg.hasFieldHooks() ? isObject : isFieldContainer;
+  const children: MatcherNode[] = [];
+  if (pos !== undefined) {
+    children.push(buildPathFieldNode(ctx, field, pos));
+  }
+  for (const neg of negs) {
+    ctx.addNode();
+    children.push(new NotNode(buildPathFieldNode(ctx, field, neg), isDocument));
+  }
+  if (children.length === 1) {
+    return children[0];
+  }
+  ctx.addNode();
+  sortByPriority(children);
+  return new AllOfNode(children);
+}
+
+function isObject(record: unknown): boolean {
+  return record !== null && typeof record === "object";
+}
+
+/**
+ * Separates null negations from a field condition. Each negation is returned in its positive
+ * form, re-rooted at the field; `pos` is undefined when nothing else remains. Sub-field
+ * conditions are searched recursively; operator arguments are left as is.
+ */
+function splitNegations(condition: unknown): { pos: unknown; negs: unknown[] } {
+  if (!isPlainObject(condition)) {
+    return { pos: condition, negs: [] };
+  }
+  const rest: Condition = {};
+  const negs: unknown[] = [];
+  let hasRest = false;
+  for (const key of sortedOwnKeys(condition)) {
+    const value = condition[key];
+    if (key === "$ne" && value === null) {
+      negs.push({ $eq: null });
+    } else if (key === "$nin" && Array.isArray(value) && value.includes(null)) {
+      negs.push({ $in: value });
+    } else if (key.startsWith("$")) {
+      setOwnProp(rest, key, value);
+      hasRest = true;
+    } else {
+      const sub = splitNegations(value);
+      for (const n of sub.negs) {
+        const wrapped: Condition = {};
+        setOwnProp(wrapped, key, n);
+        negs.push(wrapped);
+      }
+      if (sub.pos !== undefined) {
+        setOwnProp(rest, key, sub.pos);
+        hasRest = true;
+      }
+    }
+  }
+  if (negs.length === 0) {
+    return { pos: condition, negs };
+  }
+  return { pos: hasRest ? rest : undefined, negs };
+}
+
+/** Compiles a condition without null negations on one field. */
+function buildPathFieldNode(ctx: CompileContext, field: string, condition: unknown): MatcherNode {
   ctx.addNode();
   const isNested = ctx.inField();
   ctx.enterField();
@@ -387,8 +409,7 @@ export function buildLiteral(ctx: CompileContext, condition: unknown): MatcherNo
     const node = ctx.addNodeMatcher(new RegexNode(cloneStatelessRegExp(condition)));
     dispatched = ctx.hasConverters() ? new ConvValueNode(ctx.cfg, node) : node;
   } else if (condition === null || condition === undefined) {
-    const node = ctx.addNodeMatcher(new NullNode());
-    dispatched = ctx.hasConverters() ? new ConvValueNode(ctx.cfg, node, "Eq(nil) | NotExists") : node;
+    dispatched = buildNullNode(ctx);
   } else {
     dispatched = buildEqNode(ctx, condition, false);
   }

@@ -172,6 +172,11 @@ export function isRecordObject(value: unknown): value is Record<string, unknown>
   return true;
 }
 
+/** Reports whether a field lookup on `record` yields a value or missing rather than failing. */
+export function isFieldContainer(record: unknown): record is object {
+  return Array.isArray(record) || isRecordObject(record);
+}
+
 /**
  * Assigns an own data property without mutating `Object.prototype` when `key === "__proto__"`.
  */

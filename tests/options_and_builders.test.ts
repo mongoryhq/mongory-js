@@ -302,3 +302,27 @@ test("and and or combinators semantics, immutability, deduplication, and empty s
   assert.deepEqual(mongory.and({ a: 1 }, { b: 2 }), { a: 1, b: 2 });
   assert.deepEqual(mongory.or({ a: 1 }, { b: 2 }), { $or: [{ a: 1 }, { b: 2 }] });
 });
+
+test("null conditions and lifted negations with converters and field resolvers", () => {
+  class Nullable {
+    constructor(readonly value: unknown) {}
+  }
+  const conv = withConverter(Nullable, (n) => n.value);
+  for (const cond of [{ a: { $eq: null } }, { a: { $in: [null, 1] } }]) {
+    const m = compile(cond, conv);
+    assert.equal(m.match({}), true, JSON.stringify(cond));
+    assert.equal(m.match({ a: new Nullable(null) }), true, JSON.stringify(cond));
+    assert.equal(m.match({ a: new Nullable(2) }), false, JSON.stringify(cond));
+  }
+  assert.equal(compile({ a: { $in: [1] } }, conv).match({}), false);
+  assert.equal(compile({ a: { $ne: null } }, conv).match({ a: new Nullable(null) }), false);
+
+  // With field resolvers any object may hold fields; null and scalars still never do
+  const resolver = withFieldResolver(Map, (m, field) => (m.has(field) ? m.get(field) : MISSING));
+  const ne = compile({ role: { $ne: null } }, resolver);
+  assert.equal(ne.match(new Map([["role", "user"]])), true);
+  assert.equal(ne.match(new Map<string, unknown>([["role", null]])), false);
+  assert.equal(ne.match(new Map()), false);
+  assert.equal(ne.match(null), false);
+  assert.equal(ne.match(7), false);
+});

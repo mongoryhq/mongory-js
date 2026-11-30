@@ -209,11 +209,19 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   assert.equal(nonContainer.tree.kind, "field");
   assert.equal(nonContainer.tree.field, "profile");
   assert.equal(nonContainer.tree.status, "FAIL");
+  // Nested fields pass MISSING down when the parent is not a container
   assert.equal(nonContainer.tree.children[0].field, "age");
   assert.equal(nonContainer.tree.children[0].status, "FAIL");
-  assert.equal(nonContainer.tree.children[0].detail, "non-container");
-  assert.equal(nonContainer.tree.children[0].children[0].status, "SKIP");
-  assert.equal(nonContainer.tree.children[0].children[0].detail, "non-container");
+  assert.equal(nonContainer.tree.children[0].detail, undefined);
+  assert.equal(nonContainer.tree.children[0].children[0].status, "FAIL");
+  assert.equal(nonContainer.tree.children[0].children[0].valueText, "<missing>");
+
+  // A non-container root never reaches the field condition
+  const nonContainerRoot = nestedMatcher.traceTree(42);
+  assert.equal(nonContainerRoot.matched, false);
+  assert.equal(nonContainerRoot.tree.detail, "non-container");
+  assert.equal(nonContainerRoot.tree.children[0].status, "SKIP");
+  assert.equal(nonContainerRoot.tree.children[0].detail, "non-container");
 
   const missingField = nestedMatcher.traceTree({});
   assert.equal(missingField.matched, false);
@@ -221,7 +229,7 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   assert.equal(missingField.tree.valueText, "<missing>");
   assert.equal("value" in missingField.tree, false);
   assert.equal(missingField.tree.children[0].status, "FAIL");
-  assert.equal(missingField.tree.children[0].detail, "non-container");
+  assert.equal(missingField.tree.children[0].detail, undefined);
 
   // ConvValueNode (RegExp + null) & CustomOpNode
   class Wrapper {
@@ -451,4 +459,27 @@ test("trace and traceTree propagate MISSING for nested $exists: false on missing
   }
   assert.equal(m.trace(null).matched, false);
   assert.equal(m.traceTree(null).matched, false);
+});
+
+test("lifted null negations render as Not over the field and fail fast on non-documents", () => {
+  const m = compileMatcher({ "a.b": { $ne: null } });
+  assert.equal(m.explain(), 'Not\n└── Field("a")\n    └── Field("b")\n        └── Eq(nil) | NotExists\n');
+
+  const pass = m.traceTree({ a: { b: 1 } });
+  assert.equal(pass.matched, true);
+  assert.equal(pass.tree.kind, "not");
+  assert.equal(pass.tree.children[0].field, "a");
+
+  assert.equal(m.trace(null).trace, "[FAIL] Not | value=null\n");
+  const rejected = m.traceTree(null);
+  assert.equal(rejected.matched, false);
+  assert.equal(rejected.tree.detail, "non-container");
+  assert.equal(rejected.tree.children[0].status, "SKIP");
+  assert.equal(rejected.tree.children[0].detail, "non-container");
+
+  // Non-null negations keep their in-place structure
+  assert.equal(compileMatcher({ a: { $ne: 5 } }).explain(), 'Field("a")\n└── Ne(5)\n');
+
+  const eqNull = compileMatcher({ a: { $eq: null } });
+  assert.equal(eqNull.explain(), 'Field("a")\n└── Eq(nil) | NotExists\n');
 });

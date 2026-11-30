@@ -6,16 +6,12 @@ import { ExplainNode, MISSING, TraceNode } from "../types.js";
 import { ConvValueNode } from "./compare.js";
 
 class BoolOperatorNode implements MatcherNode {
-  readonly propagatesMissing: boolean;
-
   constructor(
     private readonly op: string,
     private readonly operatorName: "$exists" | "$present",
     private readonly want: boolean,
     private readonly predicate: (record: unknown, want: boolean) => boolean,
-  ) {
-    this.propagatesMissing = operatorName === "$exists" && !want;
-  }
+  ) {}
 
   match(record: unknown): boolean {
     return this.predicate(record, this.want);

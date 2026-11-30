@@ -12,18 +12,15 @@ import {
   writeTreeLine,
 } from "../explain.js";
 import { CompileConfig } from "../options.js";
+import { NotNode } from "./composite.js";
 import { ExplainNode, MISSING, TraceNode, isRecordObject, sortedOwnKeys } from "../types.js";
 
 export class ConvValueNode implements MatcherNode {
-  readonly propagatesMissing: boolean;
-
   constructor(
     private readonly cfg: CompileConfig,
     private readonly inner: MatcherNode,
     private readonly fixedLabel?: string,
-  ) {
-    this.propagatesMissing = inner.propagatesMissing === true;
-  }
+  ) {}
 
   match(record: unknown): boolean {
     if (record === MISSING || record === null || record === undefined) {
@@ -251,6 +248,45 @@ export class EqScalarNode extends BaseEqNode {
   }
 }
 
+/** Null condition (literal null, `$eq: null`): explicit null or missing. */
+class NullNode implements MatcherNode {
+  match(record: unknown): boolean {
+    return record === null || record === undefined || record === MISSING;
+  }
+
+  priority(): number {
+    return 2;
+  }
+
+  explain(lines: string[], prefix: string, isLast: boolean, isRoot: boolean): void {
+    writeTreeLine(lines, prefix, isLast, isRoot, "Eq(nil) | NotExists");
+  }
+
+  trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean {
+    return traceLeaf(this, record, lines, prefix, isLast, isRoot, "Eq(nil) | NotExists");
+  }
+
+  explainTree(order?: number): ExplainNode {
+    return makeExplainNode("operator", "Eq(nil) | NotExists", this.priority(), [], {
+      order,
+      operator: "$eq",
+    });
+  }
+
+  traceTree(record: unknown, order?: number): TraceNode {
+    return traceLeafTreeNode(this, record, "operator", "Eq(nil) | NotExists", {
+      order,
+      operator: "$eq",
+    });
+  }
+}
+
+/** Compiles a null condition, converting record values first when converters are registered. */
+export function buildNullNode(ctx: CompileContext): MatcherNode {
+  const node = ctx.addNodeMatcher(new NullNode());
+  return ctx.hasConverters() ? new ConvValueNode(ctx.cfg, node, "Eq(nil) | NotExists") : node;
+}
+
 export function buildEqNode(ctx: CompileContext, condition: unknown, negate = false): MatcherNode {
   if (ctx.hasConverters()) {
     return ctx.addNodeMatcher(new EqConvNode(condition, ctx.cfg, negate));
@@ -452,8 +488,15 @@ function makeOrderBuilder(kind: OrderKind): OperatorBuilder {
 }
 
 export function registerCompareOperators(registry: Map<string, OperatorBuilder>): void {
-  registry.set("$eq", (ctx, cond) => buildEqNode(ctx, cond, false));
-  registry.set("$ne", (ctx, cond) => buildEqNode(ctx, cond, true));
+  registry.set("$eq", (ctx, cond) => (cond === null ? buildNullNode(ctx) : buildEqNode(ctx, cond, false)));
+  registry.set("$ne", (ctx, cond) => {
+    if (cond === null) {
+      // Not lifted here (e.g. under $not or $elemMatch): negate the null condition.
+      ctx.addNode();
+      return new NotNode(buildNullNode(ctx));
+    }
+    return buildEqNode(ctx, cond, true);
+  });
   registry.set("$gt", makeOrderBuilder(OrderKind.Gt));
   registry.set("$gte", makeOrderBuilder(OrderKind.Gte));
   registry.set("$lt", makeOrderBuilder(OrderKind.Lt));
