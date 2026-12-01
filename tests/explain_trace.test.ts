@@ -55,7 +55,7 @@ test("trace handles PASS, FAIL, SKIP, empty branches, $size, $elemMatch, $every,
 
   // Unbound destructured explain & trace
   const { explain, trace, match } = m;
-  assert.equal(typeof explain(), "string");
+  assert.equal(explain(), m.explain());
   assert.equal(trace({ status: "active", age: 20, tags: ["ts"] }).matched, match({ status: "active", age: 20, tags: ["ts"] }));
 });
 

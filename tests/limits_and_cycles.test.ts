@@ -33,8 +33,10 @@ test("maxDepth limit and ErrLimitExceeded hierarchy", () => {
   // Explicit override allows deeper trees or disables limit when <= 0
   const okDeep = compile(deep, withMaxDepth(128));
   assert.equal(okDeep.match({}), false);
+  assert.equal(okDeep.match(deep), true);
   const unlimited = compile(deep, withMaxDepth(0));
   assert.equal(unlimited.match({}), false);
+  assert.equal(unlimited.match(deep), true);
 
   // Small maxDepth rejects shallow nesting
   assert.throws(() => compile({ "a.b.c.d": 1 }, withMaxDepth(3)), MongoryLimitExceededError);
