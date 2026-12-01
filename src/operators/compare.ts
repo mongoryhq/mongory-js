@@ -248,10 +248,20 @@ export class EqScalarNode extends BaseEqNode {
   }
 }
 
-/** Null condition (literal null, `$eq: null`): explicit null or missing. */
+/** Null condition (literal null, `$eq: null`): explicit null, missing, or array containing null. */
 class NullNode implements MatcherNode {
   match(record: unknown): boolean {
-    return record === null || record === undefined || record === MISSING;
+    if (record === null || record === undefined || record === MISSING) {
+      return true;
+    }
+    if (Array.isArray(record)) {
+      for (let i = 0, len = record.length; i < len; i++) {
+        if (record[i] === null || record[i] === undefined) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   priority(): number {
@@ -281,10 +291,38 @@ class NullNode implements MatcherNode {
   }
 }
 
+/** Null condition with converter support for scalars and array elements. */
+class NullConvNode extends NullNode {
+  constructor(private readonly cfg: CompileConfig) {
+    super();
+  }
+
+  private isNullConverted(value: unknown): boolean {
+    if (value === null || value === undefined || value === MISSING) {
+      return true;
+    }
+    const converted = this.cfg.applyConverter(value);
+    return converted === null || converted === undefined;
+  }
+
+  override match(record: unknown): boolean {
+    if (this.isNullConverted(record)) {
+      return true;
+    }
+    if (Array.isArray(record)) {
+      for (let i = 0, len = record.length; i < len; i++) {
+        if (this.isNullConverted(record[i])) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
 /** Compiles a null condition, converting record values first when converters are registered. */
 export function buildNullNode(ctx: CompileContext): MatcherNode {
-  const node = ctx.addNodeMatcher(new NullNode());
-  return ctx.hasConverters() ? new ConvValueNode(ctx.cfg, node, "Eq(nil) | NotExists") : node;
+  return ctx.addNodeMatcher(ctx.hasConverters() ? new NullConvNode(ctx.cfg) : new NullNode());
 }
 
 export function buildEqNode(ctx: CompileContext, condition: unknown, negate = false): MatcherNode {
@@ -488,9 +526,11 @@ function makeOrderBuilder(kind: OrderKind): OperatorBuilder {
 }
 
 export function registerCompareOperators(registry: Map<string, OperatorBuilder>): void {
-  registry.set("$eq", (ctx, cond) => (cond === null ? buildNullNode(ctx) : buildEqNode(ctx, cond, false)));
+  registry.set("$eq", (ctx, cond) =>
+    cond === null || cond === undefined ? buildNullNode(ctx) : buildEqNode(ctx, cond, false),
+  );
   registry.set("$ne", (ctx, cond) => {
-    if (cond === null) {
+    if (cond === null || cond === undefined) {
       // Not lifted here (e.g. under $not or $elemMatch): negate the null condition.
       ctx.addNode();
       return new NotNode(buildNullNode(ctx));

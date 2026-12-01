@@ -317,14 +317,21 @@ class ExtLiteralNode extends LiteralNode {
  * MongoDB. Other negative operators are compiled in place.
  */
 function buildFieldNode(ctx: CompileContext, field: string, condition: unknown): MatcherNode {
-  const { pos, negs } = splitNegations(condition);
+  const { pos, hasPos, negs } = splitNegations(condition);
   if (negs.length === 0) {
     return buildPathFieldNode(ctx, field, condition);
   }
-  // Field resolvers may turn any object (e.g. a Map) into a document.
-  const isDocument = ctx.inField() ? undefined : ctx.cfg.hasFieldHooks() ? isObject : isFieldContainer;
+  // Field resolvers may turn non-array objects (e.g. a Map or class instance) into a document,
+  // while leaving unhandled objects like Date/RegExp/Uint8Array as non-documents.
+  const isDocument = ctx.inField()
+    ? undefined
+    : ctx.cfg.hasFieldHooks()
+      ? (rec: unknown): boolean =>
+          isFieldContainer(rec) ||
+          (isObject(rec) && !Array.isArray(rec) && ctx.cfg.resolveCustomField(rec as object, field).handled)
+      : isFieldContainer;
   const children: MatcherNode[] = [];
-  if (pos !== undefined) {
+  if (hasPos) {
     children.push(buildPathFieldNode(ctx, field, pos));
   }
   for (const neg of negs) {
@@ -345,19 +352,19 @@ function isObject(record: unknown): boolean {
 
 /**
  * Separates null negations from a field condition. Each negation is returned in its positive
- * form, re-rooted at the field; `pos` is undefined when nothing else remains. Sub-field
+ * form, re-rooted at the field; `hasPos` is false when nothing else remains. Sub-field
  * conditions are searched recursively; operator arguments are left as is.
  */
-function splitNegations(condition: unknown): { pos: unknown; negs: unknown[] } {
+function splitNegations(condition: unknown): { pos: unknown; hasPos: boolean; negs: unknown[] } {
   if (!isPlainObject(condition)) {
-    return { pos: condition, negs: [] };
+    return { pos: condition, hasPos: true, negs: [] };
   }
   const rest: Condition = {};
   const negs: unknown[] = [];
   let hasRest = false;
   for (const key of sortedOwnKeys(condition)) {
     const value = condition[key];
-    if (key === "$ne" && value === null) {
+    if (key === "$ne" && (value === null || value === undefined)) {
       negs.push({ $eq: null });
     } else if (key === "$nin" && Array.isArray(value) && value.includes(null)) {
       negs.push({ $in: value });
@@ -371,16 +378,16 @@ function splitNegations(condition: unknown): { pos: unknown; negs: unknown[] } {
         setOwnProp(wrapped, key, n);
         negs.push(wrapped);
       }
-      if (sub.pos !== undefined) {
+      if (sub.hasPos) {
         setOwnProp(rest, key, sub.pos);
         hasRest = true;
       }
     }
   }
   if (negs.length === 0) {
-    return { pos: condition, negs };
+    return { pos: condition, hasPos: true, negs };
   }
-  return { pos: hasRest ? rest : undefined, negs };
+  return { pos: hasRest ? rest : undefined, hasPos: hasRest, negs };
 }
 
 /** Compiles a condition without null negations on one field. */
@@ -546,6 +553,7 @@ function splitArrayCondition(ctx: CompileContext, condition: Condition): Conditi
 
 function buildArrayRecord(condition: unknown, existingCtx: CompileContext | undefined): MatcherNode {
   const ctx = existingCtx ?? new CompileContext(new CompileConfig(), TREE_HOOKS, BUILTIN_BUILDERS, false);
+  ctx.fieldDepth = 1;
   const children: MatcherNode[] = [];
 
   if (Array.isArray(condition)) {
@@ -559,6 +567,8 @@ function buildArrayRecord(condition: unknown, existingCtx: CompileContext | unde
     child = buildHashCondition(ctx, splitArrayCondition(ctx, condition as Condition));
   } else if (condition instanceof RegExp) {
     child = buildElemMatchNode(ctx, { $regex: condition });
+  } else if (condition === null || condition === undefined) {
+    child = buildElemMatchNode(ctx, { $eq: null });
   } else {
     child = buildElemMatchNode(ctx, { $eq: condition });
   }

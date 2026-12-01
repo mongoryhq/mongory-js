@@ -7,6 +7,9 @@ import defaultMongory, {
   compileMatcher,
   matchCondition,
   mongory,
+  withConverter,
+  withField,
+  withFieldResolver,
 } from "../src/index.js";
 
 test("public exports avoid generic bare names while supporting namespace and named entrypoints", () => {
@@ -275,4 +278,62 @@ test("$ne: null outside a field path negates the null condition", () => {
   assert.equal(matchCondition({ a: { $not: { $ne: null } } }, { a: 1 }), false);
   assert.equal(matchCondition({ a: { $elemMatch: { $ne: null } } }, { a: [null, 1] }), true);
   assert.equal(matchCondition({ a: { $elemMatch: { $ne: null } } }, { a: [null] }), false);
+});
+
+test("null and negation edge regressions across splitNegations, arrays, converters, and field hooks", () => {
+  // Bug #2: sibling undefined under splitNegations is preserved, not dropped
+  const withUndefSibling = compileMatcher({ a: { b: { $ne: null }, c: undefined } });
+  assert.equal(withUndefSibling.match({ a: { b: 1, c: 2 } }), false);
+  assert.equal(withUndefSibling.match({ a: { b: 1, c: null } }), true);
+  assert.equal(withUndefSibling.match({ a: { b: 1 } }), true);
+
+  // Bug #3: NullNode scans arrays when reached via composite operators ($or / $and)
+  const orNull = compileMatcher({ a: { $or: [{ $eq: null }, { $gt: 5 }] } });
+  assert.equal(orNull.match({ a: [null, 0] }), true);
+  assert.equal(orNull.match({ a: [1, 2] }), false);
+  const andNeNull = compileMatcher({ a: { $and: [{ $ne: null }, { $size: 2 }] } });
+  assert.equal(andNeNull.match({ a: [1, null] }), false);
+  assert.equal(andNeNull.match({ a: [1, 2] }), true);
+
+  // Bug #3: NullConvNode applies converters to scalars and array elements
+  class Box {
+    constructor(public readonly value: unknown) {}
+  }
+  const boxOpt = withConverter(Box, (b) => b.value);
+  const convEqNull = compileMatcher({ a: { $eq: null } }, boxOpt);
+  assert.equal(convEqNull.match({ a: new Box(null) }), true);
+  assert.equal(convEqNull.match({ a: [1, new Box(null)] }), true);
+  assert.equal(convEqNull.match({ a: [1, new Box(2)] }), false);
+  assert.equal(convEqNull.match({ a: new Box(2) }), false);
+  assert.equal(convEqNull.trace({ a: [1, new Box(null)] }).matched, true);
+  assert.equal(convEqNull.traceTree({ a: [1, new Box(null)] }).matched, true);
+  const convNeNull = compileMatcher({ a: { $ne: null } }, boxOpt);
+  assert.equal(convNeNull.match({ a: [1, new Box(null)] }), false);
+  assert.equal(convNeNull.match({ a: [1, new Box(2)] }), true);
+
+  // Bug #5: withField / withFieldResolver only treat unhandled non-plain objects as non-documents
+  class Holder {
+    constructor(public readonly x: number | null) {}
+  }
+  const hookNe = compileMatcher(
+    { a: { $ne: null } },
+    withField(Holder, "a", (h) => h.x),
+    withFieldResolver(Map, (m, k) => m.get(k)),
+  );
+  for (const nonDoc of [new Date(0), /abc/, new Set([1]), new Uint8Array([1]), new Map([["other", 1]])]) {
+    assert.equal(hookNe.match(nonDoc), false, String(nonDoc));
+    assert.equal(hookNe.trace(nonDoc).matched, false, String(nonDoc));
+    assert.equal(hookNe.traceTree(nonDoc).matched, false, String(nonDoc));
+  }
+  assert.equal(hookNe.match(new Holder(1)), true);
+  assert.equal(hookNe.match(new Holder(null)), false);
+  assert.equal(hookNe.match(new Map([["a", 1]])), true);
+  assert.equal(hookNe.match(new Map([["a", null]])), false);
+
+  // Bug #8 & #11: top-level array records with undefined condition or extensions
+  assert.equal(compileMatcher({ a: undefined }).match({ a: [1, null] }), true);
+  assert.equal(compileMatcher({ "a.b": { $ne: undefined } }).match({ a: 1 }), false);
+  const extArr = compileMatcher({ tags: { a: { b: { $ne: null } } } }, boxOpt);
+  assert.equal(extArr.match({ tags: [{ a: { b: new Box(1) } }] }), true);
+  assert.equal(extArr.match({ tags: [{ a: { b: new Box(null) } }] }), false);
 });
