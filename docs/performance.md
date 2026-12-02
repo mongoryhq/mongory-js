@@ -73,4 +73,4 @@ Measured on Apple M3 (`macOS arm64`, Node `v23.1.0`):
 | `large_in_500` | `5.5 KiB` (`0.6 B/rec`) | `0.3 KiB` (`0.0 B/rec`) | `2,948.3 KiB` (`301.9 B/rec`) |
 | `regex` | **`0.3 KiB`** (`0.0 B/rec`) | `0.3 KiB` (`0.0 B/rec`) | `1,207.4 KiB` (`123.6 B/rec`) |
 
-> For cross-language benchmarks, see [Mongory Central](https://mongoryhq.github.io/mongory-central/#benchmarks).
+> For cross-language benchmarks, see [Mongory Central](https://mongoryhq.github.io/mongory-central/?ref=mongory-js-perf#benchmarks).
