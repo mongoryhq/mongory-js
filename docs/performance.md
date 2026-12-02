@@ -42,4 +42,35 @@ Each case compares:
 - **Same-semantics comparison (`plain_safe`)**: Once hand-written JS performs equivalent safety and Mongo-style array checks, `mongory-js` stays within **1.01x-1.74x** (monomorphic) and **1.09x-2.09x** (polymorphic).
 - **Peer JS libraries (`sift`, `mingo`)**: `mongory-js` is **1.5x-6.9x faster** than `sift` and **2.6x-5.8x faster** than `mingo` on standard queries, and **200x-350x faster** on `large_in_500` thanks to compiled `Set` lookups.
 
+## Code Footprint & Runtime Memory
+
+Measured on Apple M3 (`macOS arm64`, Node `v23.1.0`):
+
+### 1. Code Size & Load Memory (Median of 3 Subprocesses)
+
+| Library | Production Source | Build / Minified Size | Deps | Import RSS Delta | Import `heapUsed` Delta |
+|---|---|---|---:|---:|---:|
+| **`mongory-js`** | 19 files, `4,189` TS / `3,705` ESM LOC | `dist/esm` `117.6 KB` (`21.6 KB` gz) | **0** | `+6.8 MiB` | `+714.8 KiB` |
+| `sift` (`17.1.4`) | 4 TS / 1 ES file, `1,041` TS / `677` ES LOC | `sift.min.js` `11.7 KB` (`3.3 KB` gz) | 0 | `+2.8 MiB` | `+131.6 KiB` |
+| `mingo` (`7.2.7`) | `1,578` matcher / `8,736` full ESM LOC | `mingo.min.js` `93.8 KB` (`33.3 KB` gz) | 0 | `+5.3 MiB` (`/query`) / `+32.0 MiB` (full) | `+459.4 KiB` / `+3,365.6 KiB` |
+
+### 2. Compiled Matcher Retained Memory (`1,000` instances retained)
+
+| Query | `mongory-js` | `sift` | `mingo` |
+|---|---:|---:|---:|
+| `simple` (`age >= 18`) | **`834 B`** | `1,136 B` | `3,267 B` |
+| `nested_and` (3 conditions, dot-path) | **`1,407 B`** | `2,308 B` | `3,758 B` |
+| `large_in_500` (500-item `$in`) | **`15,037 B`** (O(1) `Set`) | `64,899 B` (**4.3x larger**) | `7,203 B` (unindexed linear scan) |
+
+### 3. Match-Time Heap Allocations (`10,000` monomorphic records, 0-GC clean passes `5/5`)
+
+| Case | `mongory-js` | `sift` | `mingo` |
+|---|---:|---:|---:|
+| `simple` | **`0.3 KiB`** (`0.0 B/rec`) | `0.3 KiB` (`0.0 B/rec`) | `2,038.3 KiB` (`208.7 B/rec`) |
+| `or` | **`0.3 KiB`** (`0.0 B/rec`) | `5.3 KiB` (`0.5 B/rec`) | `4,211.9 KiB` (`431.3 B/rec`) |
+| `nested_and` | **`0.3 KiB`** (`0.0 B/rec`) | `0.3 KiB` (`0.0 B/rec`) | `4,168.9 KiB` (`426.9 B/rec`) |
+| `in_array_field` | **`3.5 KiB`** (`0.4 B/rec`) | `937.8 KiB` (`96.0 B/rec`) | `1,615.5 KiB` (`165.4 B/rec`) |
+| `large_in_500` | `5.5 KiB` (`0.6 B/rec`) | `0.3 KiB` (`0.0 B/rec`) | `2,948.3 KiB` (`301.9 B/rec`) |
+| `regex` | **`0.3 KiB`** (`0.0 B/rec`) | `0.3 KiB` (`0.0 B/rec`) | `1,207.4 KiB` (`123.6 B/rec`) |
+
 > For cross-language benchmarks, see [Mongory Central](https://mongoryhq.github.io/mongory-central/#benchmarks).
