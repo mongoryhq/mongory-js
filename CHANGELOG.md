@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-04)
+
+### Added
+
+- `$nor` composite operator and the `op.nor` constant.
+- Nested `$exists: false` and literal `null` conditions match when a parent along the path is missing.
 
 ### Changed
 
@@ -8,6 +13,11 @@
   - `$eq: null` and a `null` item in `$in` match a missing field, like literal `null`. Null conditions apply registered converters.
   - `$ne: null` and `$nin` with a `null` item on a field path (including under sub-fields) compile to the negation of `$eq: null` / `$in` over the whole path, so arrays and missing or non-object parents along the path behave as in MongoDB. The negation never matches a record that cannot hold fields. `explainTree` / `traceTree` show a `Not` node wrapping the field for these. Elsewhere (e.g. under `$not` or `$elemMatch`), `$ne: null` negates the null condition.
   - Nested fields always pass missing down to their condition when a parent is missing or not a container.
+
+### Fixed
+
+- An explicit empty `$elemMatch` on an array field no longer matches an empty array.
+- Null negation, converter, array, and field-hook edge cases.
 
 ## 0.2.0 (2026-11-23)
 
