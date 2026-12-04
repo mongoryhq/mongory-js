@@ -4,20 +4,25 @@
 
 ### Added
 
-- `$nor` composite operator and the `op.nor` constant.
-- Nested `$exists: false` and literal `null` conditions match when a parent along the path is missing.
+- **`$nor` operator** and the `op.nor` constant. Matches when none of the sub-conditions match, and `$nor: []` returns `true`. Works at top level and field level, with `explainTree` / `traceTree` support.
 
 ### Changed
 
-- Align with `mongory-spec` v0.5.0 null semantics:
-  - `$eq: null` and a `null` item in `$in` match a missing field, like literal `null`. Null conditions apply registered converters.
-  - `$ne: null` and `$nin` with a `null` item on a field path (including under sub-fields) compile to the negation of `$eq: null` / `$in` over the whole path, so arrays and missing or non-object parents along the path behave as in MongoDB. The negation never matches a record that cannot hold fields. `explainTree` / `traceTree` show a `Not` node wrapping the field for these. Elsewhere (e.g. under `$not` or `$elemMatch`), `$ne: null` negates the null condition.
-  - Nested fields always pass missing down to their condition when a parent is missing or not a container.
+- **`null` means explicit null or a missing key (`mongory-spec v0.5.0`)**: `$eq: null` and a `null` item in `$in` now match a missing key, like literal `null`. `$ne: null` and `$nin` with `null` exclude missing keys and, on a path through an array, fail when any element lacks the key. Null conditions apply registered converters.
+- **Missing parents**: a nested field whose parent is missing or not an object now counts as missing for every operator (before, only `$exists: false` and literal `null` did). For example `{"a.b": {"$ne": 7}}` matches `{}` and `{"a": 1}`.
+- `explainTree` / `traceTree` show a `Not` node wrapping the field for lifted `$ne: null` / `$nin` with `null`.
+- **Operator priority weights** are aligned with mongory-core and mongory-go: `$eq` 1, `$ne` / `$exists` / comparisons 2, `$size` = 1 + inner / 2, `$elemMatch` / `$every` = 8 + 2 × inner. Results do not change, but `explain` / `traceTree` ordering may.
 
 ### Fixed
 
-- An explicit empty `$elemMatch` on an array field no longer matches an empty array.
+- **Empty `$elemMatch` on array fields**: `{ tags: { $elemMatch: {} } }` matched `{ tags: [] }`. An explicit `$elemMatch` now always needs an element, even when its condition is empty, as the top-level form already did.
 - Null negation, converter, array, and field-hook edge cases.
+
+### Internal
+
+- Node built-in coverage gate (95% lines / 90% branches), plus `diff-cover` on new code.
+- TypeDoc API docs deploy on `v*` tags. README gains a Security & Untrusted Input section.
+- Conformance pinned to `mongory-spec v0.5.0`.
 
 ## 0.2.0 (2026-11-23)
 
