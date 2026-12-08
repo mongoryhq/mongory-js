@@ -9,7 +9,7 @@ import {
   writeTreeLine,
 } from "../explain.js";
 import { describeType } from "../normalize.js";
-import { CompileConfig } from "../options.js";
+import { CompileConfig } from "../config.js";
 import { ExplainNode, MISSING, TraceNode } from "../types.js";
 import { valuesEqualConv } from "./compare.js";
 

@@ -1,6 +1,6 @@
 import { mergeExpandedNode } from "./combinators.js";
 import { MongoryInvalidConditionError, MongoryLimitExceededError } from "./errors.js";
-import { CompileConfig } from "./options.js";
+import { CompileConfig } from "./config.js";
 import { Condition } from "./types.js";
 import { describeType, isPlainObject } from "./utils/guards.js";
 import { setOwnProp, sortedOwnKeys } from "./utils/object.js";

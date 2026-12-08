@@ -11,7 +11,7 @@ import {
   traceLeafTreeNode,
   writeTreeLine,
 } from "../explain.js";
-import { CompileConfig } from "../options.js";
+import { CompileConfig } from "../config.js";
 import { NotNode } from "./composite.js";
 import { ExplainNode, MISSING, TraceNode } from "../types.js";
 import { isRecordObject } from "../utils/guards.js";

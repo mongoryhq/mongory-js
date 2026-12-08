@@ -12,7 +12,7 @@ import {
   writeTreeLine,
 } from "./explain.js";
 import { cloneStatelessRegExp } from "./normalize.js";
-import { CompileConfig } from "./options.js";
+import { CompileConfig } from "./config.js";
 import { buildElemMatchNode, registerArrayOperators } from "./operators/array.js";
 import { ConvValueNode, EqConvNode, EqNode, buildEqNode, buildNullNode } from "./operators/compare.js";
 import { registerCompareOperators } from "./operators/compare.js";
