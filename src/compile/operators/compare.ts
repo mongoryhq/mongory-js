@@ -10,7 +10,7 @@ import {
   OrderDateNode,
   OrderNumberNode,
   OrderStringNode,
-} from "../match/compare_fast.js";
+} from "../../match/compare_fast.js";
 import {
   EqConvNode,
   EqNode,
@@ -18,10 +18,10 @@ import {
   NullNode,
   OrderKind,
   OrderNode,
-} from "../match/compare_semantic.js";
-import { NotNode } from "../match/composite.js";
-import { ConvValueNode, MatcherNode } from "../match/node.js";
-import { CompileContext, OperatorBuilder } from "../compile_ctx.js";
+} from "../../match/compare_semantic.js";
+import { NotNode } from "../../match/composite.js";
+import { ConvValueNode, MatcherNode } from "../../match/node.js";
+import { CompileContext, OperatorBuilder } from "../context.js";
 
 /** Compiles a null condition, converting record values first when converters are registered. */
 export function buildNullNode(ctx: CompileContext): MatcherNode {

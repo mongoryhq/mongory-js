@@ -2,11 +2,11 @@
  * Layer: compile — composite operator builders (`$and`, `$or`, `$nor`, `$not`)
  */
 
-import { AllOfNode, AnyOfNode, NoneOfNode, NotNode } from "../match/composite.js";
-import { MatcherNode, sortByPriority } from "../match/node.js";
-import { Condition } from "../types.js";
-import { describeType, isPlainObject } from "../utils/guards.js";
-import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
+import { AllOfNode, AnyOfNode, NoneOfNode, NotNode } from "../../match/composite.js";
+import { MatcherNode, sortByPriority } from "../../match/node.js";
+import { Condition } from "../../types.js";
+import { describeType, isPlainObject } from "../../utils/guards.js";
+import { CompileContext, OperatorBuilder, invalidCondition } from "../context.js";
 
 function buildConditionList(ctx: CompileContext, operator: string, condition: unknown): MatcherNode[] {
   if (!Array.isArray(condition)) {

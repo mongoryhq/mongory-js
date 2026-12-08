@@ -1,7 +1,14 @@
-import { MongoryInvalidConditionError, MongoryLimitExceededError } from "./errors.js";
-import { MatcherNode } from "./match/node.js";
-import { CompileConfig } from "./config.js";
-import { Condition } from "./types.js";
+/**
+ * Layer: compile (compilation context & limit tracking)
+ *
+ * Tracks recursion depth, node budget, field-path nesting, and operator
+ * builder hooks during query compilation. Never used during hot-path matching.
+ */
+
+import { CompileConfig } from "../config.js";
+import { MongoryInvalidConditionError, MongoryLimitExceededError } from "../errors.js";
+import { MatcherNode } from "../match/node.js";
+import { Condition } from "../types.js";
 
 export type OperatorBuilder = (ctx: CompileContext, condition: unknown) => MatcherNode;
 
@@ -97,10 +104,6 @@ export class CompileContext {
   restoreField(saved: number): void {
     this.fieldDepth = saved;
   }
-}
-
-export function sortByPriority(nodes: MatcherNode[]): void {
-  nodes.sort((a, b) => a.priority() - b.priority());
 }
 
 export function invalidCondition(message: string): MongoryInvalidConditionError {

@@ -2,11 +2,11 @@
  * Layer: compile — array operator builders (`$elemMatch`, `$every`, `$size`)
  */
 
-import { ArrayElementsNode, SizeNode } from "../match/array.js";
-import { MatcherNode } from "../match/node.js";
-import { Condition } from "../types.js";
-import { describeType, isPlainObject } from "../utils/guards.js";
-import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
+import { ArrayElementsNode, SizeNode } from "../../match/array.js";
+import { MatcherNode } from "../../match/node.js";
+import { Condition } from "../../types.js";
+import { describeType, isPlainObject } from "../../utils/guards.js";
+import { CompileContext, OperatorBuilder, invalidCondition } from "../context.js";
 
 function buildElementCondition(ctx: CompileContext, operator: string, condition: unknown): MatcherNode {
   if (!isPlainObject(condition)) {

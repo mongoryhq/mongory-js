@@ -2,10 +2,10 @@
  * Layer: compile — custom operator builder (`withOperator`)
  */
 
-import { CustomOpNode } from "../match/custom.js";
-import { MatcherNode } from "../match/node.js";
-import { CustomOperator, Predicate } from "../types.js";
-import { CompileContext, invalidCondition } from "../compile_ctx.js";
+import { CustomOpNode } from "../../match/custom.js";
+import { MatcherNode } from "../../match/node.js";
+import { CustomOperator, Predicate } from "../../types.js";
+import { CompileContext, invalidCondition } from "../context.js";
 
 export function buildCustomOpNode(
   ctx: CompileContext,

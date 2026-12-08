@@ -5,11 +5,11 @@
  * constructs `InNode` / `InConvNode`.
  */
 
-import { StringInNode } from "../match/inclusion_fast.js";
-import { InConvNode, InNode } from "../match/inclusion_semantic.js";
-import { MatcherNode } from "../match/node.js";
-import { describeType } from "../utils/guards.js";
-import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
+import { StringInNode } from "../../match/inclusion_fast.js";
+import { InConvNode, InNode } from "../../match/inclusion_semantic.js";
+import { MatcherNode } from "../../match/node.js";
+import { describeType } from "../../utils/guards.js";
+import { CompileContext, OperatorBuilder, invalidCondition } from "../context.js";
 
 function buildIn(operator: string, negate: boolean): OperatorBuilder {
   return (ctx: CompileContext, condition: unknown): MatcherNode => {

@@ -1,5 +1,6 @@
 import { and as mongoryAnd, or as mongoryOr } from "./combinators.js";
-import { Matcher, compileMatcher, matchCondition } from "./matcher.js";
+import { compileMatcher, matchCondition } from "./compile/matcher.js";
+import { Matcher } from "./match/matcher.js";
 import {
   withConverter,
   withField,

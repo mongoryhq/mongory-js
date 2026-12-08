@@ -2,12 +2,12 @@
  * Layer: compile — existence & presence operator builders (`$exists`, `$present`)
  */
 
-import { BoolOperatorNode } from "../match/existence.js";
-import { ConvValueNode, MatcherNode } from "../match/node.js";
-import { MISSING } from "../types.js";
-import { isPresent } from "../utils/compare.js";
-import { describeType } from "../utils/guards.js";
-import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
+import { BoolOperatorNode } from "../../match/existence.js";
+import { ConvValueNode, MatcherNode } from "../../match/node.js";
+import { MISSING } from "../../types.js";
+import { isPresent } from "../../utils/compare.js";
+import { describeType } from "../../utils/guards.js";
+import { CompileContext, OperatorBuilder, invalidCondition } from "../context.js";
 
 function buildBoolOperator(
   operator: "$exists" | "$present",

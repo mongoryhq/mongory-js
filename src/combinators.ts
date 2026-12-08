@@ -176,34 +176,3 @@ export function or(...conditions: Array<Condition | null | undefined>): Conditio
   }
   return { $or: branches };
 }
-
-/**
- * Merges a single dotted-path expansion object `src` into `dst`.
- * Disjoint sub-objects merge recursively; leaf collisions return the residual
- * branch so the caller appends it to `$and` instead of silently overwriting.
- */
-export function mergeExpandedNode(dst: Condition, src: Condition): Condition | undefined {
-  let residual: Condition | undefined;
-  for (const k of sortedOwnKeys(src)) {
-    const sv = src[k];
-    if (!Object.hasOwn(dst, k)) {
-      setOwnProp(dst, k, sv);
-      continue;
-    }
-    const dv = dst[k];
-    if (valuesEqual(dv, sv)) {
-      continue;
-    }
-    if (isPlainObject(dv) && isPlainObject(sv)) {
-      const subResidual = mergeExpandedNode(dv, sv);
-      if (subResidual) {
-        residual ??= {};
-        setOwnProp(residual, k, subResidual);
-      }
-      continue;
-    }
-    residual ??= {};
-    setOwnProp(residual, k, sv);
-  }
-  return residual;
-}

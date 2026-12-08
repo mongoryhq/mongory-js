@@ -2,11 +2,11 @@
  * Layer: compile — regex operator builder (`$regex` + `$options`)
  */
 
-import { ConvValueNode, MatcherNode } from "../match/node.js";
-import { RegexNode } from "../match/regex.js";
-import { describeType } from "../utils/guards.js";
-import { cloneStatelessRegExp } from "../utils/regex.js";
-import { CompileContext, invalidCondition } from "../compile_ctx.js";
+import { ConvValueNode, MatcherNode } from "../../match/node.js";
+import { RegexNode } from "../../match/regex.js";
+import { describeType } from "../../utils/guards.js";
+import { cloneStatelessRegExp } from "../../utils/regex.js";
+import { CompileContext, invalidCondition } from "../context.js";
 
 const VALID_OPTIONS = new Set(["i", "m", "s"]);
 

@@ -1,12 +1,20 @@
-import { mergeExpandedNode } from "./combinators.js";
-import { MongoryInvalidConditionError, MongoryLimitExceededError } from "./errors.js";
-import { CompileConfig } from "./config.js";
-import { Condition } from "./types.js";
-import { describeType, isPlainObject } from "./utils/guards.js";
-import { setOwnProp, sortedOwnKeys } from "./utils/object.js";
-import { expandParts, splitKey } from "./utils/path.js";
-import { cloneStatelessRegExp } from "./utils/regex.js";
-export { describeType, cloneStatelessRegExp, splitKey };
+/**
+ * Layer: compile (condition normalization & dotted-key expansion)
+ *
+ * Normalizes raw user condition objects before AST construction:
+ * - Rejects circular references & enforces `maxDepth`
+ * - Expands dotted keys (`"a.b": 1`) and lifts collisions into `$and`
+ * - Snapshots RegExp/Date values and applies registered converters once
+ */
+
+import { CompileConfig } from "../config.js";
+import { MongoryInvalidConditionError, MongoryLimitExceededError } from "../errors.js";
+import { Condition } from "../types.js";
+import { valuesEqual } from "../utils/compare.js";
+import { describeType, isPlainObject } from "../utils/guards.js";
+import { setOwnProp, sortedOwnKeys } from "../utils/object.js";
+import { expandParts, splitKey } from "../utils/path.js";
+import { cloneStatelessRegExp } from "../utils/regex.js";
 
 export function checkDepthLimit(depth: number, maxDepth: number): void {
   if (maxDepth > 0 && depth > maxDepth) {
@@ -14,6 +22,36 @@ export function checkDepthLimit(depth: number, maxDepth: number): void {
   }
 }
 
+/**
+ * Merges a single dotted-path expansion object `src` into `dst`.
+ * Disjoint sub-objects merge recursively; leaf collisions return the residual
+ * branch so the caller appends it to `$and` instead of silently overwriting.
+ */
+export function mergeExpandedNode(dst: Condition, src: Condition): Condition | undefined {
+  let residual: Condition | undefined;
+  for (const k of sortedOwnKeys(src)) {
+    const sv = src[k];
+    if (!Object.hasOwn(dst, k)) {
+      setOwnProp(dst, k, sv);
+      continue;
+    }
+    const dv = dst[k];
+    if (valuesEqual(dv, sv)) {
+      continue;
+    }
+    if (isPlainObject(dv) && isPlainObject(sv)) {
+      const subResidual = mergeExpandedNode(dv, sv);
+      if (subResidual) {
+        residual ??= {};
+        setOwnProp(residual, k, subResidual);
+      }
+      continue;
+    }
+    residual ??= {};
+    setOwnProp(residual, k, sv);
+  }
+  return residual;
+}
 
 /**
  * Normalizes a top-level condition document:
@@ -152,4 +190,3 @@ function isNestedContainer(value: unknown): boolean {
   }
   return Array.isArray(value) || isPlainObject(value);
 }
-
