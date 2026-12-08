@@ -1,4 +1,13 @@
-import { MISSING, isRecordObject, sortedOwnKeys } from "./types.js";
+/**
+ * Layer: utils (non-matcher pure helpers)
+ *
+ * Pure semantic value comparison (`compareNumbers`, `compareValues`,
+ * `valuesEqual`) and presence checks (`isPresent`) matching `mongory-spec`.
+ */
+
+import { MISSING } from "../types.js";
+import { isRecordObject } from "./guards.js";
+import { definedKeys } from "./object.js";
 
 /**
  * Compares two numeric values (`number` or `bigint`) without losing integer
@@ -176,17 +185,6 @@ export function valuesEqual(a: unknown, b: unknown, seen?: SeenPairs): boolean {
   } finally {
     deleteSeenPair(pairMap, a, b);
   }
-}
-
-function definedKeys(obj: Record<string, unknown>): string[] {
-  const raw = sortedOwnKeys(obj);
-  const out: string[] = [];
-  for (const k of raw) {
-    if (obj[k] !== undefined) {
-      out.push(k);
-    }
-  }
-  return out;
 }
 
 /**

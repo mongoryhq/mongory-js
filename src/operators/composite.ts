@@ -15,7 +15,8 @@ import {
   writeTreeLine,
 } from "../explain.js";
 import { describeType } from "../normalize.js";
-import { Condition, ExplainNode, TraceNode, isPlainObject } from "../types.js";
+import { Condition, ExplainNode, TraceNode } from "../types.js";
+import { isPlainObject } from "../utils/guards.js";
 
 function resortGroupChildren(children: ReadonlyArray<MatcherNode>): ReadonlyArray<MatcherNode> {
   if (children.length <= 1) {

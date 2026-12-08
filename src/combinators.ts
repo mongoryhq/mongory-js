@@ -1,5 +1,7 @@
-import { valuesEqual } from "./compare.js";
-import { Condition, isPlainObject, setOwnProp, sortedOwnKeys } from "./types.js";
+import { Condition } from "./types.js";
+import { valuesEqual } from "./utils/compare.js";
+import { isPlainObject } from "./utils/guards.js";
+import { setOwnProp, sortedOwnKeys } from "./utils/object.js";
 
 function clonePlainObject(src: Record<string, unknown>): Condition {
   const out: Condition = {};

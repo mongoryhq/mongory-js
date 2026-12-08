@@ -21,17 +21,10 @@ import { buildCustomOpNode } from "./operators/custom.js";
 import { registerExistenceOperators } from "./operators/existence.js";
 import { registerInclusionOperators } from "./operators/inclusion.js";
 import { RegexNode, buildRegexNode } from "./operators/regex.js";
-import {
-  Condition,
-  ExplainNode,
-  MISSING,
-  TraceNode,
-  isFieldContainer,
-  isPlainObject,
-  parseIndexKey,
-  setOwnProp,
-  sortedOwnKeys,
-} from "./types.js";
+import { Condition, ExplainNode, MISSING, TraceNode } from "./types.js";
+import { isFieldContainer, isObject, isPlainObject } from "./utils/guards.js";
+import { setOwnProp, sortedOwnKeys } from "./utils/object.js";
+import { parseIndexKey } from "./utils/path.js";
 
 const BUILTIN_BUILDERS: ReadonlyMap<string, OperatorBuilder> = (() => {
   const map = new Map<string, OperatorBuilder>();
@@ -346,9 +339,6 @@ function buildFieldNode(ctx: CompileContext, field: string, condition: unknown):
   return new AllOfNode(children);
 }
 
-function isObject(record: unknown): boolean {
-  return record !== null && typeof record === "object";
-}
 
 /**
  * Separates null negations from a field condition. Each negation is returned in its positive

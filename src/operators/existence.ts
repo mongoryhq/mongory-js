@@ -1,5 +1,5 @@
 import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
-import { isPresent } from "../compare.js";
+import { isPresent } from "../utils/compare.js";
 import { MatcherNode, makeExplainNode, traceLeaf, traceLeafTreeNode, writeTreeLine } from "../explain.js";
 import { describeType } from "../normalize.js";
 import { ExplainNode, MISSING, TraceNode } from "../types.js";

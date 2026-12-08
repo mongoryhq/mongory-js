@@ -1,5 +1,5 @@
 import { CompileContext, OperatorBuilder } from "../compile_ctx.js";
-import { compareNumbers, compareValues, valuesEqual } from "../compare.js";
+import { compareNumbers, compareValues, valuesEqual } from "../utils/compare.js";
 import {
   MatcherNode,
   formatTraceValue,
@@ -13,7 +13,9 @@ import {
 } from "../explain.js";
 import { CompileConfig } from "../options.js";
 import { NotNode } from "./composite.js";
-import { ExplainNode, MISSING, TraceNode, isRecordObject, sortedOwnKeys } from "../types.js";
+import { ExplainNode, MISSING, TraceNode } from "../types.js";
+import { isRecordObject } from "../utils/guards.js";
+import { sortedOwnKeys } from "../utils/object.js";
 
 export class ConvValueNode implements MatcherNode {
   constructor(

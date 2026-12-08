@@ -1,43 +1,12 @@
 import { mergeExpandedNode } from "./combinators.js";
 import { MongoryInvalidConditionError, MongoryLimitExceededError } from "./errors.js";
 import { CompileConfig } from "./options.js";
-import { Condition, isPlainObject, setOwnProp, sortedOwnKeys } from "./types.js";
-
-/**
- * Splits a condition key on unescaped dots (`.`) and unescapes `\.` to `.`.
- */
-export function splitKey(key: string): string[] {
-  const parts: string[] = [];
-  let current = "";
-  for (let i = 0; i < key.length; i++) {
-    const ch = key[i];
-    if (ch === "\\" && i + 1 < key.length && key[i + 1] === ".") {
-      current += ".";
-      i++;
-    } else if (ch === ".") {
-      parts.push(current);
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  parts.push(current);
-  return parts;
-}
-
-/**
- * Expands `["a", "b"]` and `value` into `{ a: { b: value } }`.
- */
-function expandParts(parts: string[], value: unknown): Condition {
-  let result: Condition = {};
-  setOwnProp(result, parts[parts.length - 1], value);
-  for (let i = parts.length - 2; i >= 0; i--) {
-    const wrapped: Condition = {};
-    setOwnProp(wrapped, parts[i], result);
-    result = wrapped;
-  }
-  return result;
-}
+import { Condition } from "./types.js";
+import { describeType, isPlainObject } from "./utils/guards.js";
+import { setOwnProp, sortedOwnKeys } from "./utils/object.js";
+import { expandParts, splitKey } from "./utils/path.js";
+import { cloneStatelessRegExp } from "./utils/regex.js";
+export { describeType, cloneStatelessRegExp, splitKey };
 
 export function checkDepthLimit(depth: number, maxDepth: number): void {
   if (maxDepth > 0 && depth > maxDepth) {
@@ -45,10 +14,6 @@ export function checkDepthLimit(depth: number, maxDepth: number): void {
   }
 }
 
-export function cloneStatelessRegExp(re: RegExp): RegExp {
-  const flags = re.flags.replace(/[gy]/g, "");
-  return new RegExp(re.source, flags);
-}
 
 /**
  * Normalizes a top-level condition document:
@@ -188,21 +153,3 @@ function isNestedContainer(value: unknown): boolean {
   return Array.isArray(value) || isPlainObject(value);
 }
 
-export function describeType(v: unknown): string {
-  if (v === null) {
-    return "null";
-  }
-  if (v === undefined) {
-    return "undefined";
-  }
-  if (Array.isArray(v)) {
-    return "array";
-  }
-  if (v instanceof RegExp) {
-    return "RegExp";
-  }
-  if (v instanceof Date) {
-    return "Date";
-  }
-  return typeof v;
-}

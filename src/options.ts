@@ -1,4 +1,5 @@
 import { MongoryInvalidOptionError } from "./errors.js";
+import { isConstructorTarget } from "./utils/guards.js";
 import {
   Constructor,
   CustomOperator,
@@ -125,26 +126,6 @@ function makeOption(apply: (cfg: CompileConfig) => void): CompileOption {
   return { [APPLY_OPTION]: apply };
 }
 
-function isConstructorTarget(fn: unknown): fn is Constructor {
-  if (typeof fn !== "function") {
-    return false;
-  }
-  const desc = Object.getOwnPropertyDescriptor(fn, "prototype");
-  if (!desc) {
-    return false;
-  }
-  // ES6+ classes and standard built-ins always define a non-writable .prototype.
-  if (desc.writable === false) {
-    return true;
-  }
-  const proto = fn.prototype as object | null | undefined;
-  if (typeof proto === "object" && proto !== null) {
-    if (Object.getOwnPropertyNames(proto).length > 1 || Object.getOwnPropertySymbols(proto).length > 0) {
-      return true;
-    }
-  }
-  return false;
-}
 
 function toTypePredicate(target: unknown, optionName: string, cfg: CompileConfig): ((v: unknown) => boolean) | undefined {
   if (typeof target !== "function") {

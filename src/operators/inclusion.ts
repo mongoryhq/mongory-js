@@ -1,5 +1,5 @@
 import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
-import { valuesEqual } from "../compare.js";
+import { valuesEqual } from "../utils/compare.js";
 import {
   MatcherNode,
   formatValue,
