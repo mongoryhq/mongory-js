@@ -1,5 +1,5 @@
 import { MongoryInvalidConditionError, MongoryLimitExceededError } from "./errors.js";
-import { MatcherNode } from "./explain.js";
+import { MatcherNode } from "./match/node.js";
 import { CompileConfig } from "./config.js";
 import { Condition } from "./types.js";
 

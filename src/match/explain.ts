@@ -1,32 +1,13 @@
-export { formatTraceValue, formatValue, snapshotTraceValue } from "./utils/format.js";
-import { formatTraceValue, snapshotTraceValue } from "./utils/format.js";
-import {
-  ExplainNode,
-  MISSING,
-  MatcherNodeKind,
-  TraceNode,
-} from "./types.js";
+/**
+ * Layer: match (runtime explain & trace rendering)
+ *
+ * Shared ASCII tree formatting and structured `ExplainNode`/`TraceNode`
+ * builders used by all runtime `MatcherNode` implementations.
+ */
 
-export interface PriorityParent {
-  onChildPriorityChanged(): void;
-}
-
-export interface MatcherNode {
-  match(record: unknown): boolean;
-  priority(): number;
-  explain(lines: string[], prefix: string, isLast: boolean, isRoot: boolean): void;
-  trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean;
-  explainTree(order?: number): ExplainNode;
-  traceTree(record: unknown, order?: number): TraceNode;
-  setParent?(parent: PriorityParent): void;
-}
-
-export interface NodeTreeMeta {
-  order?: number;
-  operator?: string;
-  field?: string;
-  detail?: string;
-}
+import { ExplainNode, MISSING, MatcherNodeKind, TraceNode } from "../types.js";
+import { formatTraceValue, snapshotTraceValue } from "../utils/format.js";
+import type { MatcherNode, NodeTreeMeta } from "./node.js";
 
 export function childPrefixFor(prefix: string, isLast: boolean, isRoot: boolean): string {
   if (isRoot) {

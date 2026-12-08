@@ -1,52 +1,13 @@
-import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
+/**
+ * Layer: compile — existence & presence operator builders (`$exists`, `$present`)
+ */
+
+import { BoolOperatorNode } from "../match/existence.js";
+import { ConvValueNode, MatcherNode } from "../match/node.js";
+import { MISSING } from "../types.js";
 import { isPresent } from "../utils/compare.js";
-import { MatcherNode, makeExplainNode, traceLeaf, traceLeafTreeNode, writeTreeLine } from "../explain.js";
-import { describeType } from "../normalize.js";
-import { ExplainNode, MISSING, TraceNode } from "../types.js";
-import { ConvValueNode } from "./compare.js";
-
-class BoolOperatorNode implements MatcherNode {
-  constructor(
-    private readonly op: string,
-    private readonly operatorName: "$exists" | "$present",
-    private readonly want: boolean,
-    private readonly predicate: (record: unknown, want: boolean) => boolean,
-  ) {}
-
-  match(record: unknown): boolean {
-    return this.predicate(record, this.want);
-  }
-
-  priority(): number {
-    return 2;
-  }
-
-  private label(): string {
-    return `${this.op}(${this.want})`;
-  }
-
-  explain(lines: string[], prefix: string, isLast: boolean, isRoot: boolean): void {
-    writeTreeLine(lines, prefix, isLast, isRoot, this.label());
-  }
-
-  trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean {
-    return traceLeaf(this, record, lines, prefix, isLast, isRoot, this.label());
-  }
-
-  explainTree(order?: number): ExplainNode {
-    return makeExplainNode("operator", this.label(), this.priority(), [], {
-      order,
-      operator: this.operatorName,
-    });
-  }
-
-  traceTree(record: unknown, order?: number): TraceNode {
-    return traceLeafTreeNode(this, record, "operator", this.label(), {
-      order,
-      operator: this.operatorName,
-    });
-  }
-}
+import { describeType } from "../utils/guards.js";
+import { CompileContext, OperatorBuilder, invalidCondition } from "../compile_ctx.js";
 
 function buildBoolOperator(
   operator: "$exists" | "$present",

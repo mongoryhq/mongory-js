@@ -1,48 +1,14 @@
+/**
+ * Layer: compile — regex operator builder (`$regex` + `$options`)
+ */
+
+import { ConvValueNode, MatcherNode } from "../match/node.js";
+import { RegexNode } from "../match/regex.js";
+import { describeType } from "../utils/guards.js";
+import { cloneStatelessRegExp } from "../utils/regex.js";
 import { CompileContext, invalidCondition } from "../compile_ctx.js";
-import { MatcherNode, makeExplainNode, traceLeaf, traceLeafTreeNode, writeTreeLine } from "../explain.js";
-import { cloneStatelessRegExp, describeType } from "../normalize.js";
-import { ExplainNode, TraceNode } from "../types.js";
-import { ConvValueNode } from "./compare.js";
 
 const VALID_OPTIONS = new Set(["i", "m", "s"]);
-
-export class RegexNode implements MatcherNode {
-  constructor(private readonly re: RegExp) {}
-
-  match(record: unknown): boolean {
-    return typeof record === "string" && this.re.test(record);
-  }
-
-  priority(): number {
-    return this.re.source.startsWith("^") ? 8 : 20;
-  }
-
-  private label(): string {
-    return `Regex(${this.re.toString()})`;
-  }
-
-  explain(lines: string[], prefix: string, isLast: boolean, isRoot: boolean): void {
-    writeTreeLine(lines, prefix, isLast, isRoot, this.label());
-  }
-
-  trace(record: unknown, lines: string[], prefix: string, isLast: boolean, isRoot: boolean): boolean {
-    return traceLeaf(this, record, lines, prefix, isLast, isRoot, this.label());
-  }
-
-  explainTree(order?: number): ExplainNode {
-    return makeExplainNode("operator", this.label(), this.priority(), [], {
-      order,
-      operator: "$regex",
-    });
-  }
-
-  traceTree(record: unknown, order?: number): TraceNode {
-    return traceLeafTreeNode(this, record, "operator", this.label(), {
-      order,
-      operator: "$regex",
-    });
-  }
-}
 
 export function parseRegexOptions(options: unknown): string {
   if (options === undefined) {
