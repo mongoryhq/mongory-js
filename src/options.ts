@@ -6,9 +6,38 @@ import {
 } from "./config.js";
 import { MongoryInvalidOptionError } from "./errors.js";
 import { Constructor, CustomOperator, TypeGuard } from "./types.js";
-import { isConstructorTarget } from "./utils/guards.js";
+import { isConstructorTarget, isPlainObject } from "./utils/guards.js";
 
 export type { CompileOption } from "./config.js";
+
+export type ConverterSpec<T = any> =
+  | readonly [Constructor<T & object> | TypeGuard<T>, (value: T) => unknown]
+  | { readonly target: Constructor<T & object> | TypeGuard<T>; readonly convert: (value: T) => unknown };
+
+export type FieldSpec<T = any> =
+  | ((record: T) => unknown)
+  | readonly [Constructor<T & object> | TypeGuard<T>, (record: T) => unknown]
+  | { readonly target?: Constructor<T & object> | TypeGuard<T>; readonly get: (record: T) => unknown };
+
+export type FieldResolverSpec<T = any> =
+  | ((record: T, field: string) => unknown)
+  | readonly [Constructor<T & object> | TypeGuard<T>, (record: T, field: string) => unknown]
+  | { readonly target?: Constructor<T & object> | TypeGuard<T>; readonly resolve: (record: T, field: string) => unknown };
+
+/**
+ * Plain options object accepted directly by {@link mongory}, {@link compileMatcher},
+ * {@link matchCondition}, and {@link withOptions}.
+ */
+export interface MatcherOptions {
+  maxDepth?: number;
+  maxNodes?: number;
+  converters?: ReadonlyArray<ConverterSpec>;
+  fields?: Readonly<Record<string, FieldSpec>>;
+  fieldResolvers?: ReadonlyArray<FieldResolverSpec>;
+  operators?: Readonly<Record<string, CustomOperator>>;
+}
+
+export type CompileOptionInput = CompileOption | MatcherOptions | null | undefined;
 
 function makeOption(apply: (cfg: CompileConfig) => void): CompileOption {
   return { [APPLY_OPTION]: apply };
@@ -34,7 +63,7 @@ function toTypePredicate(target: unknown, optionName: string, cfg: CompileConfig
  * left to right (later options override earlier duplicates). Null/undefined entries
  * are ignored.
  */
-export function withOptions(...options: Array<CompileOption | null | undefined>): CompileOption {
+export function withOptions(...options: Array<CompileOptionInput>): CompileOption {
   const snapshot = options.slice();
   return makeOption((cfg) => {
     for (const opt of snapshot) {
@@ -225,18 +254,111 @@ export function withOperator(name: string, operator: CustomOperator): CompileOpt
   });
 }
 
+const ALLOWED_OPTION_KEYS = new Set([
+  "maxDepth",
+  "maxNodes",
+  "converters",
+  "fields",
+  "fieldResolvers",
+  "operators",
+]);
+
+function applyOptionsObject(cfg: CompileConfig, obj: Record<string, unknown>): void {
+  for (const key of Object.keys(obj)) {
+    if (!ALLOWED_OPTION_KEYS.has(key)) {
+      cfg.addError(`unknown option ${JSON.stringify(key)}`);
+    }
+  }
+  if (obj.maxDepth !== undefined) {
+    withMaxDepth(obj.maxDepth as number)[APPLY_OPTION](cfg);
+  }
+  if (obj.maxNodes !== undefined) {
+    withMaxNodes(obj.maxNodes as number)[APPLY_OPTION](cfg);
+  }
+  if (obj.converters !== undefined) {
+    if (!Array.isArray(obj.converters)) {
+      cfg.addError("converters option must be an array");
+    } else {
+      for (const entry of obj.converters) {
+        if (Array.isArray(entry) && entry.length === 2) {
+          withConverter(entry[0] as Constructor, entry[1] as (v: object) => unknown)[APPLY_OPTION](cfg);
+        } else if (isPlainObject(entry)) {
+          withConverter(entry.target as Constructor, entry.convert as (v: object) => unknown)[APPLY_OPTION](cfg);
+        } else {
+          cfg.addError("converters entry must be [target, convert] or { target, convert }");
+        }
+      }
+    }
+  }
+  if (obj.fields !== undefined) {
+    if (!isPlainObject(obj.fields)) {
+      cfg.addError("fields option must be a plain object");
+    } else {
+      for (const [name, spec] of Object.entries(obj.fields)) {
+        if (typeof spec === "function") {
+          withField(name, spec as (record: Record<string, unknown>) => unknown)[APPLY_OPTION](cfg);
+        } else if (Array.isArray(spec) && spec.length === 2) {
+          withField(spec[0] as Constructor, name, spec[1] as (record: object) => unknown)[APPLY_OPTION](cfg);
+        } else if (isPlainObject(spec)) {
+          if (spec.target !== undefined) {
+            withField(spec.target as Constructor, name, spec.get as (record: object) => unknown)[APPLY_OPTION](cfg);
+          } else {
+            withField(name, spec.get as (record: Record<string, unknown>) => unknown)[APPLY_OPTION](cfg);
+          }
+        } else {
+          cfg.addError(`fields[${JSON.stringify(name)}] must be a getter function, [target, getter], or { target?, get }`);
+        }
+      }
+    }
+  }
+  if (obj.fieldResolvers !== undefined) {
+    if (!Array.isArray(obj.fieldResolvers)) {
+      cfg.addError("fieldResolvers option must be an array");
+    } else {
+      for (const entry of obj.fieldResolvers) {
+        if (typeof entry === "function") {
+          withFieldResolver(entry as (record: Record<string, unknown>, field: string) => unknown)[APPLY_OPTION](cfg);
+        } else if (Array.isArray(entry) && entry.length === 2) {
+          withFieldResolver(entry[0] as Constructor, entry[1] as (record: object, field: string) => unknown)[APPLY_OPTION](cfg);
+        } else if (isPlainObject(entry)) {
+          if (entry.target !== undefined) {
+            withFieldResolver(entry.target as Constructor, entry.resolve as (record: object, field: string) => unknown)[APPLY_OPTION](cfg);
+          } else {
+            withFieldResolver(entry.resolve as (record: Record<string, unknown>, field: string) => unknown)[APPLY_OPTION](cfg);
+          }
+        } else {
+          cfg.addError("fieldResolvers entry must be a resolver function, [target, resolver], or { target?, resolve }");
+        }
+      }
+    }
+  }
+  if (obj.operators !== undefined) {
+    if (!isPlainObject(obj.operators)) {
+      cfg.addError("operators option must be a plain object");
+    } else {
+      for (const [name, op] of Object.entries(obj.operators)) {
+        withOperator(name, op as CustomOperator)[APPLY_OPTION](cfg);
+      }
+    }
+  }
+}
+
 function applySingleOption(cfg: CompileConfig, opt: unknown): void {
   if (opt === null || opt === undefined) {
     return;
   }
-  if (typeof opt !== "object" || typeof (opt as CompileOption)[APPLY_OPTION] !== "function") {
-    cfg.addError("invalid compile option");
+  if (typeof opt === "object" && typeof (opt as CompileOption)[APPLY_OPTION] === "function") {
+    (opt as CompileOption)[APPLY_OPTION](cfg);
     return;
   }
-  (opt as CompileOption)[APPLY_OPTION](cfg);
+  if (isPlainObject(opt)) {
+    applyOptionsObject(cfg, opt);
+    return;
+  }
+  cfg.addError("invalid compile option");
 }
 
-export function resolveCompileConfig(options: ReadonlyArray<CompileOption | null | undefined>): CompileConfig {
+export function resolveCompileConfig(options: ReadonlyArray<CompileOptionInput>): CompileConfig {
   const cfg = new CompileConfig();
   for (const opt of options) {
     applySingleOption(cfg, opt);

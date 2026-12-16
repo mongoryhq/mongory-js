@@ -365,3 +365,129 @@ test("array container converter still works on unrelated fields when withOperato
   const rawOr = compile({ tags: { $or: [{ $isTagList: true }, { $eq: "fallback" }] } }, opts);
   assert.equal(rawOr.match({ tags: new LocalTagList(["ts"]) }), true);
 });
+
+test("callable mongory(cond, plainOptions), generic typing, unbound methods, and ES5 constructors", () => {
+  interface User {
+    name: string;
+    age: number;
+    tags: string[];
+  }
+  const users: User[] = [
+    { name: "Ann", age: 30, tags: ["ts"] },
+    { name: "Bob", age: 15, tags: ["rb"] },
+    { name: "Cid", age: 25, tags: ["go"] },
+  ];
+
+  // Sift-style callable predicate directly in Array#filter/find/some
+  const isAdult = mongory<User>({ age: { $gte: 18 } });
+  assert.equal(typeof isAdult, "function");
+  assert.equal(isAdult instanceof mongory.Matcher, true);
+  assert.deepEqual(
+    users.filter(isAdult).map((u) => u.name),
+    ["Ann", "Cid"],
+  );
+  assert.equal(isAdult(users[0]), true);
+  assert.equal(isAdult(users[1]), false);
+  assert.equal(isAdult.traceTree(users[0]).tree.status, "pass");
+
+  // Unbound collection helpers work safely when destructured
+  const { filter, filterLimit, find, any, count } = isAdult;
+  assert.equal(filter(users).length, 2);
+  assert.equal(filterLimit(users, 1).length, 1);
+  assert.equal(find(users)?.name, "Ann");
+  assert.equal(any(users), true);
+  assert.equal(count(users), 2);
+
+  // Plain options object: maxDepth, maxNodes, converters, fields, fieldResolvers, operators
+  function Es5Box(this: { v: number }, v: number) {
+    this.v = v;
+  }
+  const box = new (Es5Box as unknown as new (v: number) => { v: number })(42);
+
+  const mPlain = mongory(
+    {
+      box: 42,
+      doubled: 20,
+      dyn: "ok",
+      price: { $minMoney: new Money("USD", 100) },
+    },
+    {
+      maxDepth: 16,
+      maxNodes: 64,
+      converters: [
+        [Es5Box as unknown as new (...args: unknown[]) => object, (b: unknown) => (b as { v: number }).v],
+        { target: Money, convert: (m: Money) => m.amount },
+      ],
+      fields: {
+        doubled: (r: Record<string, unknown>) => Number(r.base) * 2,
+      },
+      fieldResolvers: [(_r: Record<string, unknown>, f: string) => (f === "dyn" ? "ok" : undefined)],
+      operators: {
+        $minMoney: {
+          compile(arg) {
+            if (!(arg instanceof Money)) throw new Error("needs Money");
+            return (val, exists) =>
+              exists && val instanceof Money && val.currency === arg.currency && val.amount >= arg.amount;
+          },
+        },
+      },
+    },
+  );
+  assert.equal(mPlain({ box, base: 10, price: new Money("USD", 120) }), true);
+  assert.equal(mPlain({ box, base: 10, price: new Money("TWD", 120) }), false);
+
+  // Unknown key or invalid shape in plain options object raises MongoryInvalidOptionError
+  assert.throws(
+    () => mongory({}, { maxdepth: 10 } as never),
+    MongoryInvalidOptionError,
+  );
+  assert.throws(
+    () => mongory({}, { converters: "bad" } as never),
+    MongoryInvalidOptionError,
+  );
+  assert.throws(
+    () => mongory({}, { fields: "bad" } as never),
+    MongoryInvalidOptionError,
+  );
+  assert.throws(
+    () => mongory({}, { fieldResolvers: "bad" } as never),
+    MongoryInvalidOptionError,
+  );
+  assert.throws(
+    () => mongory({}, { operators: "bad" } as never),
+    MongoryInvalidOptionError,
+  );
+  assert.throws(
+    () => mongory({}, { converters: ["bad"] } as never),
+    MongoryInvalidOptionError,
+  );
+  assert.throws(
+    () => mongory({}, { fields: { x: 123 } } as never),
+    MongoryInvalidOptionError,
+  );
+  assert.throws(
+    () => mongory({}, { fieldResolvers: [123] } as never),
+    MongoryInvalidOptionError,
+  );
+
+  // Plain options object supports tuple & object specs for fields and fieldResolvers
+  class Rec {
+    constructor(readonly n: number) {}
+  }
+  const mTargeted = mongory(
+    { a: 2, b: 3, c: 4, d: 5 },
+    {
+      fields: {
+        a: [Rec, (r: Rec) => r.n + 1],
+        b: { target: Rec, get: (r: Rec) => r.n + 2 },
+        c: { get: (r: Record<string, unknown>) => Number((r as unknown as Rec).n) + 3 },
+      },
+      fieldResolvers: [
+        [Rec, (r: Rec, f: string) => (f === "d" ? r.n + 4 : undefined)],
+        { target: Rec, resolve: (_r: Rec, _f: string) => undefined },
+        { resolve: (_r: Record<string, unknown>, _f: string) => undefined },
+      ],
+    },
+  );
+  assert.equal(mTargeted(new Rec(1)), true);
+});

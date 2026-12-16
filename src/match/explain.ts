@@ -35,6 +35,10 @@ export function statusLabel(matched: boolean): "PASS" | "FAIL" {
   return matched ? "PASS" : "FAIL";
 }
 
+export function traceStatus(matched: boolean): "pass" | "fail" {
+  return matched ? "pass" : "fail";
+}
+
 export function traceLeaf(
   node: MatcherNode,
   record: unknown,
@@ -174,7 +178,7 @@ export function makeTraceNode(
   const snap = valueSnapshotFields(record);
   const node: TraceNode = {
     kind,
-    status: statusLabel(matched),
+    status: traceStatus(matched),
     label,
     priority,
     valueText: snap.valueText,
@@ -202,7 +206,7 @@ export function traceLeafTreeNode(
 export function markTreeSkipped(explain: ExplainNode, detail = "short-circuited"): TraceNode {
   const out: TraceNode = {
     kind: explain.kind,
-    status: "SKIP",
+    status: "skip",
     label: explain.label,
     priority: explain.priority,
     detail,
@@ -259,7 +263,7 @@ export function traceGroupTree(
   for (let i = 0; i < children.length; i++) {
     const childTrace = children[i].traceTree(record, i);
     childTrees.push(childTrace);
-    if ((childTrace.status === "PASS") === stopOn) {
+    if ((childTrace.status === "pass") === stopOn) {
       matched = stopOn;
       for (let j = i + 1; j < children.length; j++) {
         childTrees.push(markTreeSkipped(children[j].explainTree(j)));
@@ -286,7 +290,7 @@ export function traceWrappedTree(
   meta?: NodeTreeMeta,
 ): TraceNode {
   const innerTree = inner.traceTree(record);
-  const innerPassed = innerTree.status === "PASS";
+  const innerPassed = innerTree.status === "pass";
   const matched = invert ? !innerPassed : innerPassed;
   return makeTraceNode(kind, matched, label, node.priority(), record, [innerTree], meta);
 }

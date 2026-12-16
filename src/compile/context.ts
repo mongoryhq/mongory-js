@@ -55,7 +55,7 @@ export class CompileContext {
     }
     if (this.nodes >= this.cfg.maxNodes) {
       throw new MongoryLimitExceededError(
-        `matcher node count exceeds max nodes ${this.cfg.maxNodes}`,
+        `mongory: invalid condition: matcher node count exceeds max nodes ${this.cfg.maxNodes}`,
       );
     }
     this.nodes++;
@@ -71,7 +71,7 @@ export class CompileContext {
     this.depth++;
     if (this.enforceLimits && this.cfg.maxDepth > 0 && this.depth > this.cfg.maxDepth) {
       throw new MongoryLimitExceededError(
-        `condition depth ${this.depth} exceeds max depth ${this.cfg.maxDepth}`,
+        `mongory: invalid condition: condition depth ${this.depth} exceeds max depth ${this.cfg.maxDepth}`,
       );
     }
     return prev;

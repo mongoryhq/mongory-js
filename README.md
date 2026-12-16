@@ -27,33 +27,39 @@ Zero runtime dependencies; ships dual ESM + CJS + `.d.ts` with tree-shakable exp
 ## Quick Start
 
 ```ts
-import { mongory } from "mongory-js";
+import mongory from "mongory-js";
 
-const users = [
+interface User {
+  name: string;
+  age: number;
+  tags: string[];
+  active: boolean;
+}
+
+const users: User[] = [
   { name: "Ann", age: 30, tags: ["ts", "go"], active: true },
   { name: "Bob", age: 15, tags: ["ruby"], active: true },
   { name: "Cid", age: 42, tags: ["ts", "c"], active: false },
 ];
 
-// 1. One-off evaluation
-const isAdult = mongory.match({ age: { $gte: 18 } }, users[0]); // true
+// 1. Concise sift-style predicate directly in Array#filter / find / some
+const adults = users.filter(mongory({ age: { $gte: 18 } })); // [Ann, Cid]
 
-// 2. Compile once, reuse across arrays/iterables
-const isEligible = mongory.compile(
-  mongory.and(
-    { active: true },
-    mongory.or({ tags: "ts" }, { age: { $lt: 18 } }),
-  ),
-);
+// 2. Compile once (with optional record generic) and reuse everywhere
+const isEligible = mongory<User>({
+  active: true,
+  $or: [{ tags: "ts" }, { age: { $lt: 18 } }],
+});
 
-const matched = users.filter(isEligible.match); // [Ann, Bob]
-const first = users.find(isEligible.match);     // Ann
-const top1 = isEligible.filterLimit(users, 1);  // [Ann]
-const total = isEligible.count(users);          // 2
+const matched = users.filter(isEligible);         // [Ann, Bob]
+const first = users.find(isEligible);             // Ann
+const top1 = isEligible.filterLimit(users, 1);    // [Ann]
+const total = isEligible.count(users);            // 2
+const { tree } = isEligible.traceTree(users[0]);  // structured pass/fail/skip AST
 ```
 
 <details>
-<summary>Tree-shakable named imports &amp; operator constants (<code>mongory-js/op</code>)</summary>
+<summary>Tree-shakable named imports, combinators &amp; operator constants (<code>mongory-js/op</code>)</summary>
 
 ```ts
 import { compileMatcher, matchCondition, mongoryAnd, mongoryOr } from "mongory-js";
@@ -62,7 +68,7 @@ import { op } from "mongory-js/op";
 const isAllowed = compileMatcher(
   mongoryAnd({ active: true }, mongoryOr({ role: "admin" }, { score: { [op.gte]: 90 } })),
 );
-const allowed = isAllowed.filter(records);
+const allowed = records.filter(isAllowed);
 ```
 
 </details>
@@ -119,35 +125,31 @@ const { tree } = matcher.traceTree({ name: "Bob", age: 15, active: false });
 
 ## Compile-Scoped Extensions & Safety Limits
 
-Pass custom converters, virtual fields, custom operators, or safety limits per `compile` call with zero global mutable state:
+Pass a plain options object (or composable `with*` presets) per compile call with zero global mutable state:
 
 ```ts
-import {
-  mongory,
-  withConverter,
-  withField,
-  withOperator,
-  withOptions,
-  withMaxDepth,
-  withMaxNodes,
-} from "mongory-js";
+import mongory, { type MatcherOptions } from "mongory-js";
 
-const domainOptions = withOptions(
-  withConverter(ObjectId, (id) => id.toHexString()),
-  withField<Order>("total", (o) => o.unitPrice.amount * o.qty),
-  withOperator("$moneyGte", {
-    matchElements: true,
-    compile(target) {
-      if (!(target instanceof Money)) throw new Error("$moneyGte requires Money");
-      return (val, exists) =>
-        exists && val instanceof Money && val.currency === target.currency && val.amount >= target.amount;
+const domainOptions: MatcherOptions = {
+  maxDepth: 32,
+  maxNodes: 1024,
+  converters: [[ObjectId, (id) => id.toHexString()]],
+  fields: {
+    total: (o: Order) => o.unitPrice.amount * o.qty,
+  },
+  operators: {
+    $moneyGte: {
+      matchElements: true,
+      compile(target) {
+        if (!(target instanceof Money)) throw new Error("$moneyGte requires Money");
+        return (val, exists) =>
+          exists && val instanceof Money && val.currency === target.currency && val.amount >= target.amount;
+      },
     },
-  }),
-  withMaxDepth(32),
-  withMaxNodes(1024),
-);
+  },
+};
 
-const orderMatcher = mongory.compile(
+const orderMatcher = mongory(
   { id: "65f1a2b3c4d5e6f708090a0b", unitPrice: { $moneyGte: new Money("USD", 50) }, total: { $gte: 100 } },
   domainOptions,
 );
@@ -155,8 +157,8 @@ const orderMatcher = mongory.compile(
 
 ## Features, Operators & Differences from MongoDB
 
-- **All 17 Mongory operators**: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$exists`, `$present`, `$and`, `$or`, `$not`, `$elemMatch`, `$every`, `$size`, `$regex` (`$options`: `i`, `m`, `s`).
-- **Edge-case fidelity**: `null` vs `MISSING`, dot notation & escaped dots (`\.`), canonical array index keys (`"0"`, `"-1"` vs `"01"`), implicit `$elemMatch`, stateless `RegExp` cloning (`/g` & `/y` safe), exact `number` vs `bigint` comparisons without `2^53` precision loss, `Date` & `Uint8Array` support, O(1) bucketed `Set` lookup for `$in`/`$nin` (`>= 16` items).
+- **All 18 Mongory operators**: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$exists`, `$present`, `$and`, `$or`, `$nor`, `$not`, `$elemMatch`, `$every`, `$size`, `$regex` (`$options`: `i`, `m`, `s`).
+- **Edge-case fidelity**: `null` vs `MISSING`, dot notation & escaped dots (`\.`), canonical array index keys (`"0"`, `"-1"` vs `"01"`), implicit `$elemMatch` (lazily compiled on the first array record encountered, updating `explain()` priority safely), stateless `RegExp` cloning (`/g` & `/y` safe), exact `number` vs `bigint` comparisons without `2^53` precision loss, `Date` & `Uint8Array` support, O(1) bucketed `Set` lookup for `$in`/`$nin` (`>= 16` items).
 - **Differences from MongoDB**: Mongory is MongoDB-style, not MongoDB-compatible. A nested object condition matches a subset of fields (use `$eq` for an exact document), several comparisons on one array field must hold for the same element, and negative indexes count from the end of an array. `$every`, `$present`, field-level `$and`/`$or`/`$nor`, and `$size` with operators are Mongory extensions. Full list with examples: [Differences from MongoDB](https://github.com/mongoryhq/mongory-spec/blob/main/docs/mongodb-differences.md).
 
 ## Development & Conformance

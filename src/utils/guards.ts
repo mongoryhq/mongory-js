@@ -73,6 +73,10 @@ export function isConstructorTarget(fn: unknown): fn is Constructor {
     if (Object.getOwnPropertyNames(proto).length > 1 || Object.getOwnPropertySymbols(proto).length > 0) {
       return true;
     }
+    // PascalCase ES5 constructor functions without prototype methods (e.g. `function Foo() {}`).
+    if (fn.name.length > 0 && fn.name[0] >= "A" && fn.name[0] <= "Z") {
+      return true;
+    }
   }
   return false;
 }

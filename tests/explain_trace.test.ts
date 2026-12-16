@@ -109,23 +109,23 @@ test("traceTree records PASS, FAIL, and recursive SKIP short-circuit states", ()
   const failFast = andMatcher.traceTree({ status: "inactive", age: 25, tags: ["ts"] });
   assert.equal(failFast.matched, false);
   assert.equal(failFast.tree.kind, "and");
-  assert.equal(failFast.tree.status, "FAIL");
+  assert.equal(failFast.tree.status, "fail");
   assert.equal(failFast.tree.children.length, 3);
-  assert.equal(failFast.tree.children[0].status, "FAIL");
+  assert.equal(failFast.tree.children[0].status, "fail");
   assert.equal(failFast.tree.children[0].field, "status");
   assert.equal(failFast.tree.children[0].value, "inactive");
 
   // Sibling subtrees after short-circuit are recursively marked SKIP
   const skippedAge = failFast.tree.children[1];
-  assert.equal(skippedAge.status, "SKIP");
+  assert.equal(skippedAge.status, "skip");
   assert.equal(skippedAge.detail, "short-circuited");
-  assert.equal(skippedAge.children[0].status, "SKIP");
+  assert.equal(skippedAge.children[0].status, "skip");
   assert.equal(skippedAge.children[0].detail, "short-circuited");
 
   const skippedTags = failFast.tree.children[2];
-  assert.equal(skippedTags.status, "SKIP");
+  assert.equal(skippedTags.status, "skip");
   assert.equal(skippedTags.children[0].kind, "elemMatch");
-  assert.equal(skippedTags.children[0].status, "SKIP");
+  assert.equal(skippedTags.children[0].status, "skip");
 
   // $or short-circuits remaining branches on first PASS
   const orMatcher = compileMatcher({
@@ -134,8 +134,8 @@ test("traceTree records PASS, FAIL, and recursive SKIP short-circuit states", ()
   const orPass = orMatcher.traceTree({ role: "admin", active: false });
   assert.equal(orPass.matched, true);
   assert.equal(orPass.tree.kind, "or");
-  assert.equal(orPass.tree.children[0].status, "PASS");
-  assert.equal(orPass.tree.children[1].status, "SKIP");
+  assert.equal(orPass.tree.children[0].status, "pass");
+  assert.equal(orPass.tree.children[1].status, "skip");
   assert.equal(orPass.tree.children[1].detail, "short-circuited");
 
   // $not inverts inner status
@@ -145,8 +145,8 @@ test("traceTree records PASS, FAIL, and recursive SKIP short-circuit states", ()
   const notNode = notRes.tree.children[0];
   assert.equal(notNode.kind, "not");
   assert.equal(notNode.operator, "$not");
-  assert.equal(notNode.status, "PASS");
-  assert.equal(notNode.children[0].status, "FAIL");
+  assert.equal(notNode.status, "pass");
+  assert.equal(notNode.children[0].status, "fail");
 
   const { traceTree } = andMatcher;
   assert.deepEqual(traceTree({ status: "inactive", age: 25, tags: ["ts"] }), failFast);
@@ -162,12 +162,12 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   assert.equal(elemNode.children.length, 3);
   assert.equal(elemNode.children[0].kind, "element");
   assert.equal(elemNode.children[0].index, 0);
-  assert.equal(elemNode.children[0].status, "FAIL");
+  assert.equal(elemNode.children[0].status, "fail");
   assert.equal(elemNode.children[1].kind, "element");
   assert.equal(elemNode.children[1].index, 1);
-  assert.equal(elemNode.children[1].status, "PASS");
+  assert.equal(elemNode.children[1].status, "pass");
   assert.equal(elemNode.children[2].kind, "skip");
-  assert.equal(elemNode.children[2].status, "SKIP");
+  assert.equal(elemNode.children[2].status, "skip");
   assert.equal(elemNode.children[2].skippedCount, 1);
   assert.equal(elemNode.children[2].detail, "short-circuited");
 
@@ -175,7 +175,7 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   const emptyArr = elemMatcher.traceTree({ tags: [] });
   assert.equal(emptyArr.matched, false);
   assert.equal(emptyArr.tree.children[0].detail, "empty-array");
-  assert.equal(emptyArr.tree.children[0].children[0].status, "SKIP");
+  assert.equal(emptyArr.tree.children[0].children[0].status, "skip");
   assert.equal(emptyArr.tree.children[0].children[0].detail, "empty-array");
 
   const everyMatcher = compileMatcher({ scores: { $every: { $gte: 60 } } });
@@ -183,7 +183,7 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   assert.equal(everyNonArr.matched, false);
   assert.equal(everyNonArr.tree.children[0].kind, "every");
   assert.equal(everyNonArr.tree.children[0].detail, "non-array");
-  assert.equal(everyNonArr.tree.children[0].children[0].status, "SKIP");
+  assert.equal(everyNonArr.tree.children[0].children[0].status, "skip");
 
   const everyShortCircuit = everyMatcher.traceTree({ scores: [80, 40, 95] });
   assert.equal(everyShortCircuit.matched, false);
@@ -199,7 +199,7 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   const sizeFail = sizeMatcher.traceTree({ items: "abc" });
   assert.equal(sizeFail.matched, false);
   assert.equal(sizeFail.tree.children[0].detail, "non-array");
-  assert.equal(sizeFail.tree.children[0].children[0].status, "SKIP");
+  assert.equal(sizeFail.tree.children[0].children[0].status, "skip");
   assert.equal(sizeFail.tree.children[0].children[0].detail, "non-array");
 
   // Non-container field extraction + missing field snapshot
@@ -208,19 +208,19 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   assert.equal(nonContainer.matched, false);
   assert.equal(nonContainer.tree.kind, "field");
   assert.equal(nonContainer.tree.field, "profile");
-  assert.equal(nonContainer.tree.status, "FAIL");
+  assert.equal(nonContainer.tree.status, "fail");
   // Nested fields pass MISSING down when the parent is not a container
   assert.equal(nonContainer.tree.children[0].field, "age");
-  assert.equal(nonContainer.tree.children[0].status, "FAIL");
+  assert.equal(nonContainer.tree.children[0].status, "fail");
   assert.equal(nonContainer.tree.children[0].detail, undefined);
-  assert.equal(nonContainer.tree.children[0].children[0].status, "FAIL");
+  assert.equal(nonContainer.tree.children[0].children[0].status, "fail");
   assert.equal(nonContainer.tree.children[0].children[0].valueText, "<missing>");
 
   // A non-container root never reaches the field condition
   const nonContainerRoot = nestedMatcher.traceTree(42);
   assert.equal(nonContainerRoot.matched, false);
   assert.equal(nonContainerRoot.tree.detail, "non-container");
-  assert.equal(nonContainerRoot.tree.children[0].status, "SKIP");
+  assert.equal(nonContainerRoot.tree.children[0].status, "skip");
   assert.equal(nonContainerRoot.tree.children[0].detail, "non-container");
 
   const missingField = nestedMatcher.traceTree({});
@@ -228,7 +228,7 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
   assert.equal(missingField.tree.exists, false);
   assert.equal(missingField.tree.valueText, "<missing>");
   assert.equal("value" in missingField.tree, false);
-  assert.equal(missingField.tree.children[0].status, "FAIL");
+  assert.equal(missingField.tree.children[0].status, "fail");
   assert.equal(missingField.tree.children[0].detail, undefined);
 
   // ConvValueNode (RegExp + null) & CustomOpNode
@@ -254,7 +254,7 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
     code: "MN-42",
   });
   assert.equal(customRes.matched, true);
-  assert.equal(customRes.tree.status, "PASS");
+  assert.equal(customRes.tree.status, "pass");
   const customLeaf = customRes.tree.children.find((c) => c.field === "code")?.children[0];
   assert.equal(customLeaf?.kind, "custom");
   assert.equal(customLeaf?.operator, "$starts");
@@ -419,11 +419,11 @@ test("lazy arrayRecord build re-sorts sibling matchers in And, Or, and nested ar
   assert.equal(fastFail.matched, false);
   assert.equal(fastFail.tree.priority, 18);
   assert.equal(fastFail.tree.children[0].field, "age");
-  assert.equal(fastFail.tree.children[0].status, "FAIL");
+  assert.equal(fastFail.tree.children[0].status, "fail");
   assert.equal(fastFail.tree.children[1].field, "items");
-  assert.equal(fastFail.tree.children[1].status, "SKIP");
+  assert.equal(fastFail.tree.children[1].status, "skip");
   assert.equal(fastFail.tree.children[2].field, "tags");
-  assert.equal(fastFail.tree.children[2].status, "SKIP");
+  assert.equal(fastFail.tree.children[2].status, "skip");
 
   // $or branches also re-sort when a branch triggers arrayRecord
   const orMatcher = compileMatcher({
@@ -455,7 +455,7 @@ test("trace and traceTree propagate MISSING for nested $exists: false on missing
     assert.match(tr.trace, /Exists\(false\)/);
     const tree = m.traceTree(rec);
     assert.equal(tree.matched, true);
-    assert.equal(tree.tree.status, "PASS");
+    assert.equal(tree.tree.status, "pass");
   }
   assert.equal(m.trace(null).matched, false);
   assert.equal(m.traceTree(null).matched, false);
@@ -474,7 +474,7 @@ test("lifted null negations render as Not over the field and fail fast on non-do
   const rejected = m.traceTree(null);
   assert.equal(rejected.matched, false);
   assert.equal(rejected.tree.detail, "non-container");
-  assert.equal(rejected.tree.children[0].status, "SKIP");
+  assert.equal(rejected.tree.children[0].status, "skip");
   assert.equal(rejected.tree.children[0].detail, "non-container");
 
   // Non-null negations keep their in-place structure

@@ -2,27 +2,26 @@
  * Layer: compile (public compile & one-shot match entrypoints)
  *
  * Bridges option resolution -> condition normalization -> AST compilation
- * -> immutable runtime `Matcher`.
+ * -> callable runtime `Matcher<T>`.
  */
 
-import { CompileOption } from "../config.js";
 import { Matcher } from "../match/matcher.js";
-import { resolveCompileConfig } from "../options.js";
+import { CompileOptionInput, resolveCompileConfig } from "../options.js";
 import { ConditionInput } from "../types.js";
 import { convertRootCondition } from "./normalize.js";
 import { compileRoot } from "./tree.js";
 
 /**
- * Compiles a Mongory condition once into an immutable {@link Matcher}.
+ * Compiles a Mongory condition once into a callable {@link Matcher}.
  */
-export function compileMatcher(
-  condition?: ConditionInput,
-  ...options: Array<CompileOption | null | undefined>
-): Matcher {
+export function compileMatcher<T = unknown>(
+  condition?: ConditionInput<T>,
+  ...options: Array<CompileOptionInput>
+): Matcher<T> {
   const cfg = resolveCompileConfig(options);
   const doc = convertRootCondition(condition, cfg);
   const root = compileRoot(cfg, doc);
-  return Matcher._fromRoot(root);
+  return Matcher._fromRoot<T>(root);
 }
 
 /**
@@ -31,7 +30,7 @@ export function compileMatcher(
 export function matchCondition(
   condition: ConditionInput,
   record: unknown,
-  ...options: Array<CompileOption | null | undefined>
+  ...options: Array<CompileOptionInput>
 ): boolean {
-  return compileMatcher(condition, ...options).match(record);
+  return compileMatcher(condition, ...options)(record);
 }

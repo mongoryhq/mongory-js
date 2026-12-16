@@ -18,7 +18,9 @@ import { cloneStatelessRegExp } from "../utils/regex.js";
 
 export function checkDepthLimit(depth: number, maxDepth: number): void {
   if (maxDepth > 0 && depth > maxDepth) {
-    throw new MongoryLimitExceededError(`condition depth ${depth} exceeds max depth ${maxDepth}`);
+    throw new MongoryLimitExceededError(
+      `mongory: invalid condition: condition depth ${depth} exceeds max depth ${maxDepth}`,
+    );
   }
 }
 
@@ -76,7 +78,7 @@ export function convertRootCondition(condition: unknown, cfg: CompileConfig): Co
   }
   if (!isPlainObject(target)) {
     throw new MongoryInvalidConditionError(
-      `condition must be a plain object, got ${describeType(condition)}`,
+      `mongory: invalid condition: condition must be a plain object, got ${describeType(condition)}`,
     );
   }
   if (Object.keys(target).length === 0) {
@@ -93,7 +95,7 @@ function normalizeConditionObject(
   seen: Set<object>,
 ): Condition {
   if (seen.has(obj)) {
-    throw new MongoryInvalidConditionError("condition contains a cyclic reference");
+    throw new MongoryInvalidConditionError("mongory: invalid condition: condition contains a cyclic reference");
   }
   seen.add(obj);
   try {
@@ -159,7 +161,7 @@ function normalizeValue(
   }
   if (Array.isArray(value)) {
     if (seen.has(value)) {
-      throw new MongoryInvalidConditionError("condition contains a cyclic reference");
+      throw new MongoryInvalidConditionError("mongory: invalid condition: condition contains a cyclic reference");
     }
     seen.add(value);
     try {

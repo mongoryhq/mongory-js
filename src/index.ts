@@ -2,6 +2,7 @@ import { and as mongoryAnd, or as mongoryOr } from "./combinators.js";
 import { compileMatcher, matchCondition } from "./compile/matcher.js";
 import { Matcher } from "./match/matcher.js";
 import {
+  CompileOptionInput,
   withConverter,
   withField,
   withFieldResolver,
@@ -10,7 +11,7 @@ import {
   withOperator,
   withOptions,
 } from "./options.js";
-import { DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, MISSING } from "./types.js";
+import { ConditionInput, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, MISSING } from "./types.js";
 
 export {
   DEFAULT_MAX_DEPTH,
@@ -21,6 +22,7 @@ export {
   type Constructor,
   type CustomOperator,
   type ExplainNode,
+  type FieldCondition,
   type MatcherNodeKind,
   type Missing,
   type Predicate,
@@ -47,25 +49,48 @@ export {
   withOperator,
   withOptions,
   type CompileOption,
+  type CompileOptionInput,
+  type ConverterSpec,
+  type FieldResolverSpec,
+  type FieldSpec,
+  type MatcherOptions,
 } from "./options.js";
 
 export { mongoryAnd, mongoryOr };
 export { Matcher, compileMatcher, matchCondition };
 
+function mongoryCompile<T = unknown>(
+  condition?: ConditionInput<T>,
+  ...options: Array<CompileOptionInput>
+): Matcher<T> {
+  return compileMatcher<T>(condition, ...options);
+}
+
 /**
- * Namespace entrypoint for collision-free idiomatic usage (`import { mongory } from "mongory-js"`).
+ * Callable namespace entrypoint for idiomatic usage:
+ *
+ * ```ts
+ * import mongory from "mongory-js";
+ *
+ * // Concise sift-style predicate:
+ * users.filter(mongory({ age: { $gte: 18 } }));
+ *
+ * // Reusable matcher with options object & debugging:
+ * const isAdult = mongory<User>({ age: { $gte: 18 } }, { maxDepth: 32 });
+ * isAdult.traceTree(users[0]);
+ * ```
  */
-export const mongory = {
+export const mongory = Object.assign(mongoryCompile, {
   compile: compileMatcher,
   match: matchCondition,
   and: mongoryAnd,
   or: mongoryOr,
-  filter: <T>(records: Iterable<T>, matcher: Matcher): T[] => matcher.filter(records),
-  filterLimit: <T>(records: Iterable<T>, matcher: Matcher, limit: number): T[] =>
+  filter: <T>(records: Iterable<T>, matcher: Matcher<T>): T[] => matcher.filter(records),
+  filterLimit: <T>(records: Iterable<T>, matcher: Matcher<T>, limit: number): T[] =>
     matcher.filterLimit(records, limit),
-  find: <T>(records: Iterable<T>, matcher: Matcher): T | undefined => matcher.find(records),
-  any: (records: Iterable<unknown>, matcher: Matcher): boolean => matcher.any(records),
-  count: (records: Iterable<unknown>, matcher: Matcher): number => matcher.count(records),
+  find: <T>(records: Iterable<T>, matcher: Matcher<T>): T | undefined => matcher.find(records),
+  any: <T = unknown>(records: Iterable<T>, matcher: Matcher<T>): boolean => matcher.any(records),
+  count: <T = unknown>(records: Iterable<T>, matcher: Matcher<T>): number => matcher.count(records),
   withOptions,
   withMaxDepth,
   withMaxNodes,
@@ -77,6 +102,6 @@ export const mongory = {
   MISSING,
   DEFAULT_MAX_DEPTH,
   DEFAULT_MAX_NODES,
-} as const;
+});
 
 export default mongory;

@@ -7,18 +7,61 @@ export const MISSING: unique symbol = Symbol("mongory.missing");
 
 export type Missing = typeof MISSING;
 
+type ComparableValue<V> = V extends number | bigint
+  ? number | bigint
+  : V extends ReadonlyArray<infer E>
+    ? V | ComparableValue<E>
+    : V;
+
+export type FieldCondition<V> =
+  | ComparableValue<V>
+  | null
+  | RegExp
+  | {
+      $eq?: ComparableValue<V> | null;
+      $ne?: ComparableValue<V> | null;
+      $gt?: ComparableValue<V>;
+      $gte?: ComparableValue<V>;
+      $lt?: ComparableValue<V>;
+      $lte?: ComparableValue<V>;
+      $in?: ReadonlyArray<unknown>;
+      $nin?: ReadonlyArray<unknown>;
+      $exists?: boolean;
+      $present?: boolean;
+      $regex?: string | RegExp;
+      $options?: string;
+      $not?: unknown;
+      $and?: ReadonlyArray<unknown>;
+      $or?: ReadonlyArray<unknown>;
+      $nor?: ReadonlyArray<unknown>;
+      $elemMatch?: Record<string, unknown>;
+      $every?: Record<string, unknown>;
+      $size?: number | Record<string, unknown>;
+      [key: string]: unknown;
+    };
+
 /**
  * A Mongory query condition document.
+ *
+ * When a record type `T` is supplied (e.g. `mongory<User>({ age: { $gte: 18 } })`),
+ * top-level keys of `T` receive editor autocomplete while dotted paths and dynamic
+ * keys remain allowed.
  */
-export type Condition = {
+export type Condition<T = unknown> = ([T] extends [Record<string, any>]
+  ? { [K in keyof T & string]?: FieldCondition<T[K]> }
+  : Record<string, unknown>) & {
+  $and?: ReadonlyArray<Condition<T>>;
+  $or?: ReadonlyArray<Condition<T>>;
+  $nor?: ReadonlyArray<Condition<T>>;
+  $not?: Condition<T>;
   [key: string]: unknown;
 };
 
 /**
- * Valid inputs accepted by `compile` and `match`.
+ * Valid inputs accepted by `mongory`, `compileMatcher`, and `matchCondition`.
  * `null` and `undefined` compile to an empty match-all condition `{}`.
  */
-export type ConditionInput = Condition | null | undefined;
+export type ConditionInput<T = unknown> = Condition<T> | null | undefined;
 
 /**
  * Result returned by `Matcher.trace`.
@@ -31,7 +74,7 @@ export interface TraceResult {
 /**
  * Evaluation outcome for a node in {@link TraceNode}.
  */
-export type TraceStatus = "PASS" | "FAIL" | "SKIP";
+export type TraceStatus = "pass" | "fail" | "skip";
 
 /**
  * Structural node kind emitted by `explainTree()` and `traceTree()`.

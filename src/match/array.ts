@@ -13,6 +13,7 @@ import {
   makeTraceNode,
   markTreeSkipped,
   statusLabel,
+  traceStatus,
   traceWrapped,
   traceWrappedTree,
   writeTreeLine,
@@ -156,10 +157,10 @@ export class ArrayElementsNode implements MatcherNode, PriorityParent {
     for (let i = 0; i < record.length; i++) {
       const elem = record[i];
       const elemTree = this.inner.traceTree(elem);
-      const passed = elemTree.status === "PASS";
+      const passed = elemTree.status === "pass";
       childTrees.push({
         kind: "element",
-        status: statusLabel(passed),
+        status: traceStatus(passed),
         label: `[${i}]`,
         priority: elemTree.priority,
         index: i,
@@ -174,7 +175,7 @@ export class ArrayElementsNode implements MatcherNode, PriorityParent {
         if (rem > 0) {
           childTrees.push({
             kind: "skip",
-            status: "SKIP",
+            status: "skip",
             label: `${rem} remaining element(s) (short-circuited)`,
             priority: this.inner.priority(),
             skippedCount: rem,
