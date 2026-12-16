@@ -176,3 +176,34 @@ export function or(...conditions: Array<Condition | null | undefined>): Conditio
   }
   return { $or: branches };
 }
+
+/**
+ * Combines multiple query conditions with `$nor` (none-of) semantics without mutating
+ * caller objects:
+ * - `null` and `undefined` are skipped as omitted branches.
+ * - Nested `$or` arrays are flattened (`!(A || (B || C)) === !(A || B || C)`) and
+ *   identical branches are deduplicated.
+ * - An explicit empty object `{}` matches everything, so `$nor` collapses to `{ $nor: [{}] }`
+ *   (matches nothing).
+ * - When no non-null branches remain, returns `{ $nor: [] }` (vacuously matches everything).
+ */
+export function nor(...conditions: Array<Condition | null | undefined>): Condition {
+  const branches: Condition[] = [];
+  for (const c of conditions) {
+    if (appendFlattenedOr(branches, c)) {
+      return { $nor: [{}] };
+    }
+  }
+  return { $nor: branches };
+}
+
+/**
+ * Negates a query condition with `$not` without mutating the caller object.
+ * `null`, `undefined`, and `{}` negate match-all to `{ $not: {} }` (matches nothing).
+ */
+export function not(condition?: Condition | null): Condition {
+  if (condition === null || condition === undefined || !isPlainObject(condition)) {
+    return { $not: {} };
+  }
+  return { $not: clonePlainObject(condition) };
+}

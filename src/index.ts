@@ -1,4 +1,4 @@
-import { and as mongoryAnd, or as mongoryOr } from "./combinators.js";
+import { and as mongoryAnd, nor as mongoryNor, not as mongoryNot, or as mongoryOr } from "./combinators.js";
 import { compileMatcher, matchCondition } from "./compile/matcher.js";
 import { Matcher } from "./match/matcher.js";
 import {
@@ -56,7 +56,7 @@ export {
   type MatcherOptions,
 } from "./options.js";
 
-export { mongoryAnd, mongoryOr };
+export { mongoryAnd, mongoryNor, mongoryNot, mongoryOr };
 export { Matcher, compileMatcher, matchCondition };
 
 function mongoryCompile<T = unknown>(
@@ -85,6 +85,8 @@ export const mongory = Object.assign(mongoryCompile, {
   match: matchCondition,
   and: mongoryAnd,
   or: mongoryOr,
+  nor: mongoryNor,
+  not: mongoryNot,
   filter: <T>(records: Iterable<T>, matcher: Matcher<T>): T[] => matcher.filter(records),
   filterLimit: <T>(records: Iterable<T>, matcher: Matcher<T>, limit: number): T[] =>
     matcher.filterLimit(records, limit),

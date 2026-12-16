@@ -7,6 +7,8 @@ import {
   mongoryAnd as and,
   compileMatcher as compile,
   mongory,
+  mongoryNor as nor,
+  mongoryNot as not,
   mongoryOr as or,
   withConverter,
   withField,
@@ -490,4 +492,44 @@ test("callable mongory(cond, plainOptions), generic typing, unbound methods, and
     },
   );
   assert.equal(mTargeted(new Rec(1)), true);
+});
+
+test("nor and not combinators normalize without mutating inputs", () => {
+  const banned = { role: "banned" };
+  const bot = { role: "bot" };
+
+  // Skips null/undefined, flattens nested $or, deduplicates branches
+  const qNor = nor(null, undefined, banned, { $or: [bot, banned] });
+  assert.deepEqual(qNor, { $nor: [{ role: "banned" }, { role: "bot" }] });
+  assert.equal(mongory.nor, nor);
+  assert.equal(mongory.not, not);
+
+  const mNor = mongory(qNor);
+  assert.equal(mNor({ role: "member" }), true);
+  assert.equal(mNor({ role: "banned" }), false);
+  assert.equal(mNor({ role: "bot" }), false);
+
+  // Empty $nor matches everything; explicit {} branch absorbs to match-nothing
+  assert.deepEqual(nor(), { $nor: [] });
+  assert.deepEqual(nor(null, undefined), { $nor: [] });
+  assert.equal(mongory(nor())({ any: 1 }), true);
+
+  assert.deepEqual(nor(banned, {}), { $nor: [{}] });
+  assert.equal(mongory(nor(banned, {}))({ role: "member" }), false);
+
+  // not() wraps and clones without mutating caller object
+  const active = { active: true };
+  const qNot = not(active);
+  assert.deepEqual(qNot, { $not: { active: true } });
+  active.active = false;
+  assert.deepEqual(qNot, { $not: { active: true } });
+
+  const mNot = mongory(qNot);
+  assert.equal(mNot({ active: false }), true);
+  assert.equal(mNot({ active: true }), false);
+
+  // not(null/undefined/{}) negates match-all -> always false
+  assert.deepEqual(not(), { $not: {} });
+  assert.deepEqual(not(null), { $not: {} });
+  assert.equal(mongory(not())({ active: true }), false);
 });

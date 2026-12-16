@@ -133,15 +133,17 @@ const m = compileMatcher({ id: "65f1..." }, domainPreset);
 
 ## Combinators & `mongory-js/op`
 
-Use `mongoryAnd` / `mongoryOr` (also on `mongory.and` / `mongory.or`) to compose dynamic queries without mutating inputs, and `mongory-js/op` for typo-safe operator constants:
+Use `mongoryAnd`, `mongoryOr`, `mongoryNor`, and `mongoryNot` (also on `mongory.and` / `mongory.or` / `mongory.nor` / `mongory.not`) to compose dynamic queries without mutating inputs, and `mongory-js/op` for typo-safe operator constants:
 
 ```ts
-import mongory, { mongoryAnd, mongoryOr } from "mongory-js";
+import mongory, { mongoryAnd, mongoryNor, mongoryNot, mongoryOr } from "mongory-js";
 import { op } from "mongory-js/op";
 
 const cond = mongoryAnd(
   { active: true },
   mongoryOr({ role: "admin" }, { score: { [op.gte]: 90 } }),
+  mongoryNor({ status: "banned" }, { status: "bot" }),
+  mongoryNot({ archived: true }),
 );
 
 const matcher = mongory(cond);
