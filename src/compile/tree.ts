@@ -37,6 +37,32 @@ registerArrayOperators(BUILTIN_BUILDERS);
 
 const ELEMENT_OPERATORS = new Set(["$gt", "$gte", "$lt", "$lte", "$regex"]);
 
+function hasDirectCustomOperator(
+  condition: unknown,
+  customOperators: ReadonlyMap<string, unknown>,
+): boolean {
+  if (customOperators.size === 0 || !isPlainObject(condition)) {
+    return false;
+  }
+  for (const key of Object.keys(condition)) {
+    if (customOperators.has(key)) {
+      return true;
+    }
+    if (key === "$not") {
+      if (hasDirectCustomOperator(condition[key], customOperators)) {
+        return true;
+      }
+    } else if ((key === "$and" || key === "$or" || key === "$nor") && Array.isArray(condition[key])) {
+      for (const item of condition[key]) {
+        if (hasDirectCustomOperator(item, customOperators)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 export function buildLiteral(ctx: CompileContext, condition: unknown): MatcherNode {
   let dispatched: MatcherNode;
   if (isPlainObject(condition)) {
@@ -53,7 +79,8 @@ export function buildLiteral(ctx: CompileContext, condition: unknown): MatcherNo
   if (!extCtx) {
     return new LiteralNode(dispatched, () => buildArrayRecord(condition, undefined));
   }
-  const convertArrayContainer = extCtx.hasConverters() && extCtx.cfg.customOperators.size === 0;
+  const convertArrayContainer =
+    extCtx.hasConverters() && !hasDirectCustomOperator(condition, extCtx.cfg.customOperators);
   return new ExtLiteralNode(
     dispatched,
     () => buildArrayRecord(condition, extCtx),

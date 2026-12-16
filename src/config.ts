@@ -28,6 +28,7 @@ export const BUILTIN_OPERATORS: ReadonlySet<string> = new Set([
   "$present",
   "$and",
   "$or",
+  "$nor",
   "$not",
   "$elemMatch",
   "$every",

@@ -62,6 +62,7 @@ test("withOptions preset, override precedence, and option errors", () => {
     withOperator("noDollar", { compile: () => () => true }),
     withOperator("$", { compile: () => () => true }),
     withOperator("$eq", { compile: () => () => true }),
+    withOperator("$nor", { compile: () => () => true }),
     withOperator("$regex", { compile: () => () => true }),
     withOperator("$options", { compile: () => () => true }),
     withOperator("$custom", { compile: null as never }),
@@ -325,4 +326,42 @@ test("null conditions and lifted negations with converters and field resolvers",
   assert.equal(ne.match(new Map()), false);
   assert.equal(ne.match(null), false);
   assert.equal(ne.match(7), false);
+});
+
+test("array container converter still works on unrelated fields when withOperator is registered", () => {
+  class LocalTagList {
+    constructor(readonly tags: string[]) {}
+  }
+  const opts = withOptions(
+    withConverter(LocalTagList, (t) => t.tags),
+    withOperator("$moneyGte", {
+      compile(arg) {
+        if (!(arg instanceof Money)) throw new Error("needs Money");
+        return (val, exists) =>
+          exists && val instanceof Money && val.currency === arg.currency && val.amount >= arg.amount;
+      },
+    }),
+    withOperator("$isTagList", {
+      compile() {
+        return (val, exists) => exists && val instanceof LocalTagList;
+      },
+    }),
+  );
+
+  // Unrelated field `tags` converts LocalTagList -> Array for implicit array matching
+  const m = compile({ tags: "ts", price: { $moneyGte: new Money("USD", 100) } }, opts);
+  const ok = { tags: new LocalTagList(["go", "ts"]), price: new Money("USD", 120) };
+  const badTags = { tags: new LocalTagList(["go", "rb"]), price: new Money("USD", 120) };
+  assert.equal(m.match(ok), true);
+  assert.equal(m.trace(ok).matched, true);
+  assert.equal(m.traceTree(ok).matched, true);
+  assert.equal(m.match(badTags), false);
+
+  // Field directly using a custom operator (including inside $not/$and/$or/$nor) keeps raw LocalTagList
+  const rawDirect = compile({ tags: { $isTagList: true } }, opts);
+  assert.equal(rawDirect.match({ tags: new LocalTagList(["ts"]) }), true);
+  const rawNot = compile({ tags: { $not: { $isTagList: true } } }, opts);
+  assert.equal(rawNot.match({ tags: new LocalTagList(["ts"]) }), false);
+  const rawOr = compile({ tags: { $or: [{ $isTagList: true }, { $eq: "fallback" }] } }, opts);
+  assert.equal(rawOr.match({ tags: new LocalTagList(["ts"]) }), true);
 });
