@@ -97,9 +97,9 @@ Measured on Apple M3 (macOS arm64, Node `v23.1.0`, `10,000` records x 200 rounds
 Sibling conditions are automatically cost-sorted so cheap `$eq`/`$exists`/`$in` checks short-circuit before `$regex` or array scans:
 
 ```ts
-import { mongory } from "mongory-js";
+import mongory from "mongory-js";
 
-const matcher = mongory.compile({
+const matcher = mongory({
   name: { $regex: "^A" },
   age: { $gte: 18 },
   active: true,
@@ -111,7 +111,7 @@ const { matched, trace } = matcher.trace({ name: "Bob", age: 15, active: false }
 console.log(matched); // false
 console.log(trace);
 
-// Or retrieve JSON-safe structured AST & trace objects (for UI / devtools)
+// Or retrieve JSON-safe structured AST & trace objects (status: "pass" | "fail" | "skip")
 const planAst = matcher.explainTree();
 const { tree } = matcher.traceTree({ name: "Bob", age: 15, active: false });
 ```
@@ -155,13 +155,18 @@ const orderMatcher = mongory(
 );
 ```
 
+See [docs/guide.md](docs/guide.md) for the complete API guide (generics, `Matcher` methods, `fieldResolvers`, `with*` option composition, structured `ExplainNode` / `TraceNode` schema, combinators, and error types).
+
 ## Features, Operators & Differences from MongoDB
 
 - **All 18 Mongory operators**: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$exists`, `$present`, `$and`, `$or`, `$nor`, `$not`, `$elemMatch`, `$every`, `$size`, `$regex` (`$options`: `i`, `m`, `s`).
 - **Edge-case fidelity**: `null` vs `MISSING`, dot notation & escaped dots (`\.`), canonical array index keys (`"0"`, `"-1"` vs `"01"`), implicit `$elemMatch` (lazily compiled on the first array record encountered, updating `explain()` priority safely), stateless `RegExp` cloning (`/g` & `/y` safe), exact `number` vs `bigint` comparisons without `2^53` precision loss, `Date` & `Uint8Array` support, O(1) bucketed `Set` lookup for `$in`/`$nin` (`>= 16` items).
 - **Differences from MongoDB**: Mongory is MongoDB-style, not MongoDB-compatible. A nested object condition matches a subset of fields (use `$eq` for an exact document), several comparisons on one array field must hold for the same element, and negative indexes count from the end of an array. `$every`, `$present`, field-level `$and`/`$or`/`$nor`, and `$size` with operators are Mongory extensions. Full list with examples: [Differences from MongoDB](https://github.com/mongoryhq/mongory-spec/blob/main/docs/mongodb-differences.md).
 
-## Development & Conformance
+## Guides & Development
+
+- [API Guide](docs/guide.md) — callable matchers, `MatcherOptions`, custom extensions, `ExplainNode` / `TraceNode` schema, combinators, and errors
+- [Performance & Benchmarks](docs/performance.md) — Node & Bun benchmark tables against `sift`, `mingo`, and plain JS
 
 ```bash
 git clone https://github.com/mongoryhq/mongory-spec.git ../mongory-spec
@@ -173,7 +178,7 @@ npm run bench
 
 ## Security & Untrusted Input
 
-- **Engine protections**: Pure in-memory evaluation (no SQL, no `$where`/`eval`), own-property lookups with `__proto__` guard, circular reference rejection (`MongoryInvalidConditionError`), and configurable `withMaxDepth` (default `64`) / `withMaxNodes` (default `4096`) limits.
+- **Engine protections**: Pure in-memory evaluation (no SQL, no `$where`/`eval`), own-property lookups with `__proto__` guard, circular reference rejection (`MongoryInvalidConditionError`), and configurable `maxDepth` (default `64`) / `maxNodes` (default `4096`) limits.
 - **Application responsibility**: When exposing queries to untrusted users, validate scalar types (preventing operator injection such as `{ $ne: null }`), allowlist queryable fields so sensitive properties cannot be probed, and restrict or bound untrusted `$regex` patterns (JS `RegExp` uses backtracking).
 
 ## License
