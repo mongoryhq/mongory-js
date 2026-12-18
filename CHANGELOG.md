@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (2026-12-18)
+
+### Added
+
+- **Callable `mongory(condition, options?)`** entry point, plain `MatcherOptions` object (`maxDepth`, `maxNodes`, `converters`, `fields`, `fieldResolvers`, `operators`), and optional `Matcher<T>` generics for passing matchers straight into `array.filter(...)`.
+- **`mongoryNor` and `mongoryNot` combinators** alongside `mongoryAnd` / `mongoryOr`.
+- Full API guide in `docs/guide.md` and refreshed README examples.
+
+### Changed
+
+- **Unified `explainTree()` / `traceTree()` schema**: lowercase trace node status (`"pass" | "fail" | "skip"`) aligned with `mongory-spec`.
+- Internal modular refactor separating `src/compile/`, `src/match/`, `src/config/`, and `src/utils/`.
+
+### Fixed
+
+- Protect built-in `$nor` from custom operator override and scope array container converter bypass.
+
 ## 0.3.0 (2026-12-04)
 
 ### Added
