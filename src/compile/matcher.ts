@@ -6,7 +6,7 @@
  */
 
 import { Matcher } from "../match/matcher.js";
-import { CompileOptionInput, resolveCompileConfig } from "../options.js";
+import { MatcherOptions, resolveCompileConfig } from "../options.js";
 import { ConditionInput } from "../types.js";
 import { convertRootCondition } from "./normalize.js";
 import { compileRoot } from "./tree.js";
@@ -16,7 +16,7 @@ import { compileRoot } from "./tree.js";
  */
 export function compileMatcher<T = unknown>(
   condition?: ConditionInput<T>,
-  ...options: Array<CompileOptionInput>
+  options?: MatcherOptions | null,
 ): Matcher<T> {
   const cfg = resolveCompileConfig(options);
   const doc = convertRootCondition(condition, cfg);
@@ -30,7 +30,7 @@ export function compileMatcher<T = unknown>(
 export function matchCondition(
   condition: ConditionInput,
   record: unknown,
-  ...options: Array<CompileOptionInput>
+  options?: MatcherOptions | null,
 ): boolean {
-  return compileMatcher(condition, ...options)(record);
+  return compileMatcher(condition, options)(record);
 }

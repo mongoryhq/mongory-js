@@ -1,16 +1,7 @@
 import { and as mongoryAnd, nor as mongoryNor, not as mongoryNot, or as mongoryOr } from "./combinators.js";
 import { compileMatcher, matchCondition } from "./compile/matcher.js";
 import { Matcher } from "./match/matcher.js";
-import {
-  CompileOptionInput,
-  withConverter,
-  withField,
-  withFieldResolver,
-  withMaxDepth,
-  withMaxNodes,
-  withOperator,
-  withOptions,
-} from "./options.js";
+import { MatcherOptions } from "./options.js";
 import { ConditionInput, DEFAULT_MAX_DEPTH, DEFAULT_MAX_NODES, MISSING } from "./types.js";
 
 export {
@@ -41,15 +32,6 @@ export {
 } from "./errors.js";
 
 export {
-  withConverter,
-  withField,
-  withFieldResolver,
-  withMaxDepth,
-  withMaxNodes,
-  withOperator,
-  withOptions,
-  type CompileOption,
-  type CompileOptionInput,
   type ConverterSpec,
   type FieldResolverSpec,
   type FieldSpec,
@@ -61,9 +43,9 @@ export { Matcher, compileMatcher, matchCondition };
 
 function mongoryCompile<T = unknown>(
   condition?: ConditionInput<T>,
-  ...options: Array<CompileOptionInput>
+  options?: MatcherOptions | null,
 ): Matcher<T> {
-  return compileMatcher<T>(condition, ...options);
+  return compileMatcher<T>(condition, options);
 }
 
 /**
@@ -87,19 +69,6 @@ export const mongory = Object.assign(mongoryCompile, {
   or: mongoryOr,
   nor: mongoryNor,
   not: mongoryNot,
-  filter: <T>(records: Iterable<T>, matcher: Matcher<T>): T[] => matcher.filter(records),
-  filterLimit: <T>(records: Iterable<T>, matcher: Matcher<T>, limit: number): T[] =>
-    matcher.filterLimit(records, limit),
-  find: <T>(records: Iterable<T>, matcher: Matcher<T>): T | undefined => matcher.find(records),
-  any: <T = unknown>(records: Iterable<T>, matcher: Matcher<T>): boolean => matcher.any(records),
-  count: <T = unknown>(records: Iterable<T>, matcher: Matcher<T>): number => matcher.count(records),
-  withOptions,
-  withMaxDepth,
-  withMaxNodes,
-  withConverter,
-  withField,
-  withFieldResolver,
-  withOperator,
   Matcher,
   MISSING,
   DEFAULT_MAX_DEPTH,

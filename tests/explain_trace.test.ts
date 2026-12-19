@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compileMatcher, withConverter, withOperator } from "../src/index.js";
+import { compileMatcher } from "../src/index.js";
 
 test("explain renders priority-sorted tree", () => {
   const m = compileMatcher({
@@ -241,12 +241,16 @@ test("traceTree handles arrays ($elemMatch/$every/$size), non-container, missing
       empty: null,
       code: { $starts: "MN-" },
     },
-    withConverter(Wrapper, (w) => w.raw),
-    withOperator("$starts", {
-      compile(prefix) {
-        return (val, exists) => exists && typeof val === "string" && val.startsWith(String(prefix));
+    {
+      converters: [[Wrapper, (w: Wrapper) => w.raw]],
+      operators: {
+        $starts: {
+          compile(prefix) {
+            return (val, exists) => exists && typeof val === "string" && val.startsWith(String(prefix));
+          },
+        },
       },
-    }),
+    },
   );
   const customRes = customMatcher.traceTree({
     label: new Wrapper("OK-1"),
@@ -375,7 +379,7 @@ test("lazy arrayRecord build updates Field and root priority in traceTree and ex
   // ExtLiteralNode with converter inherits the same priority & explain behavior
   const ext = compileMatcher(
     { tags: "ts" },
-    withConverter(Set, (s) => Array.from(s)),
+    { converters: [[Set, (s: Set<unknown>) => Array.from(s)]] },
   );
   assert.equal(ext.explainTree().priority, 2);
   const extTrace = ext.traceTree({ tags: new Set(["go", "ts"]) });

@@ -7,9 +7,6 @@ import defaultMongory, {
   compileMatcher,
   matchCondition,
   mongory,
-  withConverter,
-  withField,
-  withFieldResolver,
 } from "../src/index.js";
 
 test("public exports avoid generic bare names while supporting namespace and named entrypoints", () => {
@@ -18,7 +15,8 @@ test("public exports avoid generic bare names while supporting namespace and nam
   assert.equal(typeof mongory.match, "function");
   assert.equal(typeof mongory.and, "function");
   assert.equal(typeof mongory.or, "function");
-  assert.equal(typeof mongory.filterLimit, "function");
+  assert.equal(typeof mongory.nor, "function");
+  assert.equal(typeof mongory.not, "function");
 
   for (const commonName of ["and", "or", "compile", "match", "filter", "filterLimit", "find", "any", "count"]) {
     assert.equal(Object.hasOwn(rootModule, commonName), false, `unexpected bare export ${commonName}`);
@@ -60,23 +58,22 @@ test("matcher unbound methods, namespace helpers, and collection helpers", () =>
   ]);
   assert.equal(users.some(m.match), true);
 
-  assert.deepEqual(mongory.filter(users, m), [users[0], users[2], users[3]]);
+  assert.deepEqual(m.filter(users), [users[0], users[2], users[3]]);
   assert.deepEqual(m.filter(new Set(users)), [users[0], users[2], users[3]]);
   assert.deepEqual(m.filterLimit(new Set(users), 2), [users[0], users[2]]);
   assert.deepEqual(m.find(new Set(users)), users[0]);
   assert.equal(m.any(new Set(users)), true);
   assert.equal(m.any(new Set([{ age: 10 }])), false);
   assert.equal(m.count(new Set(users)), 3);
-  assert.deepEqual(mongory.filterLimit(users, m, 2), [users[0], users[2]]);
+  assert.deepEqual(m.filterLimit(users, 2), [users[0], users[2]]);
   assert.deepEqual(m.filterLimit(users, 0), []);
   assert.deepEqual(m.filterLimit(users, NaN), []);
   assert.deepEqual(m.filterLimit(users, -1), [users[0], users[2], users[3]]);
   assert.deepEqual(m.filterLimit(users, Infinity), [users[0], users[2], users[3]]);
-  assert.deepEqual(mongory.find(users, m), users[0]);
+  assert.deepEqual(m.find(users), users[0]);
   assert.equal(m.find([]), undefined);
-  assert.equal(mongory.any(users, m), true);
+  assert.equal(m.any(users), true);
   assert.equal(m.any([{ age: 10 }]), false);
-  assert.equal(mongory.count(users, m), 3);
   assert.equal(m.count(users), 3);
   assert.equal(matchCondition({ age: { $lt: 18 } }, users[1]), true);
   assert.equal(mongory.match({ age: { $lt: 18 } }, users[1]), true);
@@ -299,7 +296,7 @@ test("null and negation edge regressions across splitNegations, arrays, converte
   class Box {
     constructor(public readonly value: unknown) {}
   }
-  const boxOpt = withConverter(Box, (b) => b.value);
+  const boxOpt = { converters: [[Box, (b: Box) => b.value] as const] };
   const convEqNull = compileMatcher({ a: { $eq: null } }, boxOpt);
   assert.equal(convEqNull.match({ a: new Box(null) }), true);
   assert.equal(convEqNull.match({ a: [1, new Box(null)] }), true);
@@ -311,14 +308,16 @@ test("null and negation edge regressions across splitNegations, arrays, converte
   assert.equal(convNeNull.match({ a: [1, new Box(null)] }), false);
   assert.equal(convNeNull.match({ a: [1, new Box(2)] }), true);
 
-  // Bug #5: withField / withFieldResolver only treat unhandled non-plain objects as non-documents
+  // Bug #5: fields / fieldResolvers only treat unhandled non-plain objects as non-documents
   class Holder {
     constructor(public readonly x: number | null) {}
   }
   const hookNe = compileMatcher(
     { a: { $ne: null } },
-    withField(Holder, "a", (h) => h.x),
-    withFieldResolver(Map, (m, k) => m.get(k)),
+    {
+      fields: { a: [Holder, (h: Holder) => h.x] },
+      fieldResolvers: [[Map, (m: Map<unknown, unknown>, k: string) => m.get(k)]],
+    },
   );
   for (const nonDoc of [new Date(0), /abc/, new Set([1]), new Uint8Array([1]), new Map([["other", 1]])]) {
     assert.equal(hookNe.match(nonDoc), false, String(nonDoc));

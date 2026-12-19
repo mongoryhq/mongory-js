@@ -1,10 +1,10 @@
 # mongory-js API Guide
 
-This guide covers the full public API of `mongory-js`: callable matchers, TypeScript generics, plain options objects and composable `with*` presets, custom extensions, structured `ExplainNode` / `TraceNode` debugging, combinators, and error handling.
+This guide covers the full public API of `mongory-js`: callable matchers, TypeScript generics, plain `MatcherOptions` objects, custom extensions, structured `ExplainNode` / `TraceNode` debugging, combinators, and error handling.
 
 ## Entrypoints & Callable Matchers
 
-`mongory(condition, ...options)` compiles a query once and returns a callable `Matcher<T>`. You can pass it directly to native `Array` methods or call methods on it:
+`mongory(condition, options?)` compiles a query once and returns a callable `Matcher<T>`. You can pass it directly to native `Array` methods or call methods on it:
 
 ```ts
 import mongory, { compileMatcher, matchCondition, Matcher } from "mongory-js";
@@ -21,8 +21,8 @@ users.some(isAdult);
 All `Matcher` methods (`match`, `filter`, `filterLimit`, `find`, `some`, `every`, `count`, `explain`, `trace`, `explainTree`, `traceTree`) are pre-bound on the instance, so passing `matcher.match` as a standalone callback also works.
 
 For backwards compatibility or tree-shaking:
-- `mongory.compile(condition, ...options)` and named `compileMatcher(condition, ...options)` are aliases for `mongory(condition, ...options)`.
-- `mongory.match(condition, record, ...options)` / `matchCondition(...)` compile and test a single record in one call.
+- `mongory.compile(condition, options?)` and named `compileMatcher(condition, options?)` are aliases for `mongory(condition, options?)`.
+- `mongory.match(condition, record, options?)` / `matchCondition(...)` compile and test a single record in one call.
 
 ### Collection Helpers
 
@@ -59,7 +59,9 @@ const matched: Order[] = orders.filter(largeOrder);
 
 Every option is scoped to a single `mongory(...)` call — there is no global mutable registry.
 
-### Plain `MatcherOptions` Object (Recommended)
+### Plain `MatcherOptions` Object
+
+Pass a plain `MatcherOptions` object directly; reuse shared presets with normal object spread (`{ ...domainPreset, maxDepth: 16 }`):
 
 ```ts
 import mongory, { type MatcherOptions } from "mongory-js";
@@ -95,33 +97,6 @@ const options: MatcherOptions = {
 };
 
 const m = mongory({ total: { $divisibleBy: 5 } }, options);
-```
-
-Multiple options objects and `with*` helpers can be passed in the same call; later entries override earlier ones for duplicate keys.
-
-### Composable `with*` Helpers
-
-The functional option builders remain available for reusable presets:
-
-```ts
-import {
-  compileMatcher,
-  withOptions,
-  withMaxDepth,
-  withMaxNodes,
-  withConverter,
-  withField,
-  withFieldResolver,
-  withOperator,
-} from "mongory-js";
-
-const domainPreset = withOptions(
-  withMaxDepth(32),
-  withMaxNodes(1024),
-  withConverter(ObjectId, (id) => id.toHexString()),
-);
-
-const m = compileMatcher({ id: "65f1..." }, domainPreset);
 ```
 
 ### Extension Semantics

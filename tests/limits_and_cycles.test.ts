@@ -7,8 +7,6 @@ import {
   MongoryInvalidOptionError,
   MongoryLimitExceededError,
   compileMatcher as compile,
-  withMaxDepth,
-  withMaxNodes,
 } from "../src/index.js";
 
 test("maxDepth limit and ErrLimitExceeded hierarchy", () => {
@@ -31,20 +29,20 @@ test("maxDepth limit and ErrLimitExceeded hierarchy", () => {
   });
 
   // Explicit override allows deeper trees or disables limit when <= 0
-  const okDeep = compile(deep, withMaxDepth(128));
+  const okDeep = compile(deep, { maxDepth: 128 });
   assert.equal(okDeep.match({}), false);
   assert.equal(okDeep.match(deep), true);
-  const unlimited = compile(deep, withMaxDepth(0));
+  const unlimited = compile(deep, { maxDepth: 0 });
   assert.equal(unlimited.match({}), false);
   assert.equal(unlimited.match(deep), true);
 
   // Small maxDepth rejects shallow nesting
-  assert.throws(() => compile({ "a.b.c.d": 1 }, withMaxDepth(3)), MongoryLimitExceededError);
+  assert.throws(() => compile({ "a.b.c.d": 1 }, { maxDepth: 3 }), MongoryLimitExceededError);
 });
 
 test("maxNodes limit counts single large $in as 1 node", () => {
   const manyItems = Array.from({ length: 1000 }, (_, i) => `item-${i}`);
-  const m = compile({ tag: { $in: manyItems } }, withMaxNodes(5));
+  const m = compile({ tag: { $in: manyItems } }, { maxNodes: 5 });
   assert.equal(m.match({ tag: "item-999" }), true);
   assert.equal(m.match({ tag: "missing" }), false);
 
@@ -52,20 +50,20 @@ test("maxNodes limit counts single large $in as 1 node", () => {
   for (let i = 0; i < 10; i++) {
     flatWide[`f${i}`] = i;
   }
-  assert.throws(() => compile(flatWide, withMaxNodes(5)), MongoryLimitExceededError);
+  assert.throws(() => compile(flatWide, { maxNodes: 5 }), MongoryLimitExceededError);
 
   const manyEmptyOr = { $or: Array.from({ length: 10 }, () => ({})) };
-  assert.throws(() => compile(manyEmptyOr, withMaxNodes(5)), MongoryLimitExceededError);
+  assert.throws(() => compile(manyEmptyOr, { maxNodes: 5 }), MongoryLimitExceededError);
 });
 
 test("invalid limit option throws MongoryInvalidOptionError", () => {
   for (const bad of [NaN, 1.5, Infinity]) {
-    assert.throws(() => compile({}, withMaxDepth(bad)), (err: unknown) => {
+    assert.throws(() => compile({}, { maxDepth: bad }), (err: unknown) => {
       assert.ok(err instanceof MongoryInvalidOptionError);
       assert.equal(err instanceof MongoryInvalidConditionError, false);
       return true;
     });
-    assert.throws(() => compile({}, withMaxNodes(bad)), MongoryInvalidOptionError);
+    assert.throws(() => compile({}, { maxNodes: bad }), MongoryInvalidOptionError);
   }
 });
 

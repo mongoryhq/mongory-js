@@ -3,7 +3,7 @@
  *
  * Holds `CompileConfig` and its hook registries (converters, field getters,
  * field resolvers, custom operators) so both `src/compile/` and `src/match/`
- * can read configuration without depending on the public `with*` option DSL.
+ * can read configuration independently of option parsing.
  */
 
 import {
@@ -12,8 +12,6 @@ import {
   DEFAULT_MAX_NODES,
   MISSING,
 } from "./types.js";
-
-export const APPLY_OPTION = Symbol("mongory.applyOption");
 
 export const BUILTIN_OPERATORS: ReadonlySet<string> = new Set([
   "$eq",
@@ -50,13 +48,6 @@ export interface FieldGetterEntry {
 export interface FieldResolverEntry {
   guard?: (value: unknown) => boolean;
   resolve: (record: unknown, field: string) => unknown;
-}
-
-/**
- * Opaque option object passed to `compile` or `match`.
- */
-export interface CompileOption {
-  readonly [APPLY_OPTION]: (cfg: CompileConfig) => void;
 }
 
 export class CompileConfig {

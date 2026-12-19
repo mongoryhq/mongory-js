@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   MISSING,
+  MatcherOptions,
   MongoryInvalidConditionError,
   MongoryInvalidOptionError,
   mongoryAnd as and,
@@ -10,11 +11,6 @@ import {
   mongoryNor as nor,
   mongoryNot as not,
   mongoryOr as or,
-  withConverter,
-  withField,
-  withFieldResolver,
-  withOperator,
-  withOptions,
 } from "../src/index.js";
 
 class Money {
@@ -39,37 +35,50 @@ interface CustomBox {
 const isBox = (v: unknown): v is CustomBox =>
   typeof v === "object" && v !== null && (v as CustomBox).kind === "box";
 
-test("withOptions preset, override precedence, and option errors", () => {
-  const base = withOptions(
-    null,
-    undefined,
-    withConverter(ObjectId, (id) => id.toHexString()),
-    withField<{ first: string; last: string }>("fullName", (u) => `${u.first} ${u.last}`),
-  );
-  // Later option overrides earlier converter
-  const overridden = withOptions(
-    base,
-    withConverter(ObjectId, (id) => id.toHexString().toUpperCase()),
-  );
+test("MatcherOptions preset composition, override precedence, and option errors", () => {
+  const base: MatcherOptions = {
+    converters: [[ObjectId, (id: ObjectId) => id.toHexString()]],
+    fields: {
+      fullName: (u: { first: string; last: string }) => `${u.first} ${u.last}`,
+    },
+  };
+  // Later converter in array overrides earlier converter for the same type
+  const overridden: MatcherOptions = {
+    ...base,
+    converters: [
+      ...(base.converters ?? []),
+      [ObjectId, (id: ObjectId) => id.toHexString().toUpperCase()],
+    ],
+  };
+
+  assert.equal(compile({}, null).match({}), true);
+  assert.equal(compile({}, undefined).match({}), true);
 
   const m = compile({ id: "ABC", fullName: "Ann Lee" }, overridden);
   assert.equal(m.match({ id: new ObjectId("abc"), first: "Ann", last: "Lee" }), true);
 
   // Invalid options produce MongoryInvalidOptionError (not MongoryInvalidConditionError)
   for (const badOpt of [
-    withConverter(Object as never, () => 1),
-    withConverter("nope" as never, () => 1),
-    withField("", () => 1),
-    withFieldResolver("nope" as never),
-    withOperator("noDollar", { compile: () => () => true }),
-    withOperator("$", { compile: () => () => true }),
-    withOperator("$eq", { compile: () => () => true }),
-    withOperator("$nor", { compile: () => () => true }),
-    withOperator("$regex", { compile: () => () => true }),
-    withOperator("$options", { compile: () => () => true }),
-    withOperator("$custom", { compile: null as never }),
+    "not-an-object" as unknown as MatcherOptions,
+    { converters: [[Object as never, () => 1]] },
+    { converters: [["nope" as never, () => 1]] },
+    { converters: [[ObjectId, "not-fn" as never]] },
+    { fields: { "": () => 1 } },
+    { fields: { badGetter: "not-fn" as never } },
+    { fields: { badTarget: ["nope" as never, () => 1] } },
+    { fields: { badObjGetter: { get: "not-fn" as never } } },
+    { fieldResolvers: ["nope" as never] },
+    { fieldResolvers: [["nope" as never, () => 1]] },
+    { fieldResolvers: [{ resolve: "not-fn" as never }] },
+    { operators: { noDollar: { compile: () => () => true } } },
+    { operators: { $: { compile: () => () => true } } },
+    { operators: { $eq: { compile: () => () => true } } },
+    { operators: { $nor: { compile: () => () => true } } },
+    { operators: { $regex: { compile: () => () => true } } },
+    { operators: { $options: { compile: () => () => true } } },
+    { operators: { $custom: { compile: null as never } } },
   ]) {
-    assert.throws(() => compile({}, badOpt), (err: unknown) => {
+    assert.throws(() => compile({}, badOpt as MatcherOptions), (err: unknown) => {
       assert.ok(err instanceof MongoryInvalidOptionError);
       assert.equal(err instanceof MongoryInvalidConditionError, false);
       return true;
@@ -77,18 +86,19 @@ test("withOptions preset, override precedence, and option errors", () => {
   }
 });
 
-test("withConverter works symmetrically without infinite loops and covers $in/$present/null", () => {
+test("converters work symmetrically without infinite loops and cover $in/$present/null", () => {
   class HopA {
     constructor(public readonly n: number) {}
   }
   class HopB {
     constructor(public readonly label: string) {}
   }
-  const boxOpt = withConverter(isBox, (b) => b.inner);
-  const noChainOpt = withOptions(
-    withConverter(HopA, () => new HopB("step1")),
-    withConverter(HopB, (b) => b.label),
-  );
+  const noChainOpt: MatcherOptions = {
+    converters: [
+      [HopA, () => new HopB("step1")],
+      [HopB, (b: HopB) => b.label],
+    ],
+  };
 
   // Non-chaining: HopB("final") -> "final" at compile, HopA(1) converts once to HopB("step1") and stops
   const mNoChain = compile({ id: new HopB("final") }, noChainOpt);
@@ -96,7 +106,7 @@ test("withConverter works symmetrically without infinite loops and covers $in/$p
   assert.equal(mNoChain.match({ id: new HopB("final") }), true);
 
   // One-hop converter to non-plain value object still matches structurally
-  const mOneHop = compile({ id: new HopB("step1") }, withConverter(HopA, () => new HopB("step1")));
+  const mOneHop = compile({ id: new HopB("step1") }, { converters: [[HopA, () => new HopB("step1")]] });
   assert.equal(mOneHop.match({ id: new HopA(1) }), true);
 
   // Converter turning a container class into an array supports implicit array matching and $size
@@ -105,25 +115,32 @@ test("withConverter works symmetrically without infinite loops and covers $in/$p
   }
   const tagMatcher = compile(
     { tags: "ts", countCheck: { $size: 2 } },
-    withOptions(
-      withConverter(TagList, (t) => t.tags),
-      withField<{ tags: TagList }>("countCheck", (r) => r.tags),
-    ),
+    {
+      converters: [[TagList, (t: TagList) => t.tags]],
+      fields: { countCheck: (r: { tags: TagList }) => r.tags },
+    },
   );
   // Also direct converter array container on $size inside Eq/array field
   const tagArr = compile(
     { tags: "ts", lenOk: { $exists: true } },
-    withConverter(TagList, (t) => t.tags),
+    { converters: [[TagList, (t: TagList) => t.tags]] },
   );
   assert.equal(tagArr.match({ tags: new TagList(["go", "ts"]), lenOk: true }), true);
   assert.equal(tagMatcher.trace({ tags: new TagList(["go", "ts"]) }).matched, true);
-  assert.equal(compile({ tags: "py" }, withConverter(TagList, (t) => t.tags)).match({ tags: new TagList(["go", "ts"]) }), false);
+  assert.equal(
+    compile({ tags: "py" }, { converters: [[TagList, (t: TagList) => t.tags]] }).match({
+      tags: new TagList(["go", "ts"]),
+    }),
+    false,
+  );
 
   const many = Array.from({ length: 20 }, (_, i) => `k-${i}`);
-  const opts = withOptions(
-    boxOpt,
-    withConverter(ObjectId, (id) => id.toHexString()),
-  );
+  const opts: MatcherOptions = {
+    converters: [
+      [isBox, (b: CustomBox) => b.inner],
+      [ObjectId, (id: ObjectId) => id.toHexString()],
+    ],
+  };
 
   const cond = {
     id: new ObjectId("k-19"),
@@ -167,20 +184,27 @@ test("withConverter works symmetrically without infinite loops and covers $in/$p
   );
 });
 
-test("withField and withFieldResolver precedence, Map support, and MISSING", () => {
+test("fields and fieldResolvers precedence, Map support, and MISSING", () => {
   class Order {
     secret = "should-hide";
     subtotal = 100;
   }
-  const opts = withOptions(
-    withFieldResolver(Order, (_o, field) => {
-      if (field === "secret") return MISSING;
-      if (field === "tax") return 8;
-      return undefined; // fall through
-    }),
-    withField(Order, "tax", (o) => o.subtotal * 0.1), // higher precedence than resolver
-    withFieldResolver(Map, (m, field) => (m.has(field) ? m.get(field) : MISSING)),
-  );
+  const opts: MatcherOptions = {
+    fields: {
+      tax: [Order, (o: Order) => o.subtotal * 0.1], // higher precedence than resolver
+    },
+    fieldResolvers: [
+      [
+        Order,
+        (_o: Order, field: string) => {
+          if (field === "secret") return MISSING;
+          if (field === "tax") return 8;
+          return undefined; // fall through
+        },
+      ],
+      [Map, (m: Map<unknown, unknown>, field: string) => (m.has(field) ? m.get(field) : MISSING)],
+    ],
+  };
 
   const orderMatcher = compile(
     { subtotal: 100, tax: 10, secret: { $exists: false } },
@@ -195,27 +219,29 @@ test("withField and withFieldResolver precedence, Map support, and MISSING", () 
   assert.equal(mapMatcher.match(mapRec), true);
 });
 
-test("withOperator preserves raw args/values, honors MatchElements, and inherits in arrays (B1-B4)", () => {
-  const moneyOpt = withOptions(
-    withConverter(Money, (m) => m.amount), // converter must NOT strip Money before $moneyGte
-    withOperator("$moneyGte", {
-      matchElements: true,
-      priority: 4,
-      compile(arg) {
-        if (!(arg instanceof Money)) {
-          throw new Error("$moneyGte requires Money instance");
-        }
-        return (val, exists) =>
-          exists && val instanceof Money && val.currency === arg.currency && val.amount >= arg.amount;
+test("operators preserve raw args/values, honor MatchElements, and inherit in arrays (B1-B4)", () => {
+  const moneyOpt: MatcherOptions = {
+    converters: [[Money, (m: Money) => m.amount]], // converter must NOT strip Money before $moneyGte
+    operators: {
+      $moneyGte: {
+        matchElements: true,
+        priority: 4,
+        compile(arg) {
+          if (!(arg instanceof Money)) {
+            throw new Error("$moneyGte requires Money instance");
+          }
+          return (val, exists) =>
+            exists && val instanceof Money && val.currency === arg.currency && val.amount >= arg.amount;
+        },
       },
-    }),
-    withOperator("$alwaysPresent", {
-      matchElements: false,
-      compile() {
-        return (_val, exists) => exists;
+      $alwaysPresent: {
+        matchElements: false,
+        compile() {
+          return (_val, exists) => exists;
+        },
       },
-    }),
-  );
+    },
+  };
 
   // Invalid custom op condition throws MongoryInvalidConditionError
   assert.throws(
@@ -250,19 +276,23 @@ test("withOperator preserves raw args/values, honors MatchElements, and inherits
   assert.equal(m.trace(wrongCurrency).matched, false);
 
   // Missing vs explicit null passed to Predicate(value, exists)
-  let seenArgs: Array<{ val: unknown; exists: boolean }> = [];
+  const seenArgs: Array<{ val: unknown; exists: boolean }> = [];
   const probe = compile(
     {
       field: { $probe: true },
     },
-    withOperator("$probe", {
-      compile() {
-        return (val, exists) => {
-          seenArgs.push({ val, exists });
-          return exists;
-        };
+    {
+      operators: {
+        $probe: {
+          compile() {
+            return (val, exists) => {
+              seenArgs.push({ val, exists });
+              return exists;
+            };
+          },
+        },
       },
-    }),
+    },
   );
   assert.equal(probe.match({}), false);
   assert.equal(probe.match({ field: null }), true);
@@ -310,7 +340,7 @@ test("null conditions and lifted negations with converters and field resolvers",
   class Nullable {
     constructor(readonly value: unknown) {}
   }
-  const conv = withConverter(Nullable, (n) => n.value);
+  const conv: MatcherOptions = { converters: [[Nullable, (n: Nullable) => n.value]] };
   for (const cond of [{ a: { $eq: null } }, { a: { $in: [null, 1] } }]) {
     const m = compile(cond, conv);
     assert.equal(m.match({}), true, JSON.stringify(cond));
@@ -321,7 +351,9 @@ test("null conditions and lifted negations with converters and field resolvers",
   assert.equal(compile({ a: { $ne: null } }, conv).match({ a: new Nullable(null) }), false);
 
   // With field resolvers any object may hold fields; null and scalars still never do
-  const resolver = withFieldResolver(Map, (m, field) => (m.has(field) ? m.get(field) : MISSING));
+  const resolver: MatcherOptions = {
+    fieldResolvers: [[Map, (m: Map<unknown, unknown>, field: string) => (m.has(field) ? m.get(field) : MISSING)]],
+  };
   const ne = compile({ role: { $ne: null } }, resolver);
   assert.equal(ne.match(new Map([["role", "user"]])), true);
   assert.equal(ne.match(new Map<string, unknown>([["role", null]])), false);
@@ -330,25 +362,27 @@ test("null conditions and lifted negations with converters and field resolvers",
   assert.equal(ne.match(7), false);
 });
 
-test("array container converter still works on unrelated fields when withOperator is registered", () => {
+test("array container converter still works on unrelated fields when custom operators are registered", () => {
   class LocalTagList {
     constructor(readonly tags: string[]) {}
   }
-  const opts = withOptions(
-    withConverter(LocalTagList, (t) => t.tags),
-    withOperator("$moneyGte", {
-      compile(arg) {
-        if (!(arg instanceof Money)) throw new Error("needs Money");
-        return (val, exists) =>
-          exists && val instanceof Money && val.currency === arg.currency && val.amount >= arg.amount;
+  const opts: MatcherOptions = {
+    converters: [[LocalTagList, (t: LocalTagList) => t.tags]],
+    operators: {
+      $moneyGte: {
+        compile(arg) {
+          if (!(arg instanceof Money)) throw new Error("needs Money");
+          return (val, exists) =>
+            exists && val instanceof Money && val.currency === arg.currency && val.amount >= arg.amount;
+        },
       },
-    }),
-    withOperator("$isTagList", {
-      compile() {
-        return (val, exists) => exists && val instanceof LocalTagList;
+      $isTagList: {
+        compile() {
+          return (val, exists) => exists && val instanceof LocalTagList;
+        },
       },
-    }),
-  );
+    },
+  };
 
   // Unrelated field `tags` converts LocalTagList -> Array for implicit array matching
   const m = compile({ tags: "ts", price: { $moneyGte: new Money("USD", 100) } }, opts);

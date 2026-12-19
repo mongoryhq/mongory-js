@@ -155,7 +155,7 @@ test("fuzz: compile, match, explain, and trace invariants across randomized inpu
     const cond = randomRootCondition(rng, 3);
     let matcher: ReturnType<typeof mongory.compile>;
     try {
-      matcher = mongory.compile(cond, mongory.withMaxDepth(12), mongory.withMaxNodes(128));
+      matcher = mongory.compile(cond, { maxDepth: 12, maxNodes: 128 });
       compiledCount++;
     } catch (err) {
       assert.ok(
