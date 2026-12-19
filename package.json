@@ -50,6 +50,11 @@
       }
     }
   },
+  "typesVersions": {
+    "*": {
+      "op": ["./dist/cjs/op.d.ts"]
+    }
+  },
   "files": [
     "dist",
     "LICENSE",

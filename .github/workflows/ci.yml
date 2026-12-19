@@ -61,6 +61,12 @@ jobs:
           test -f dist/esm/index.d.ts
           test -f dist/cjs/index.d.ts
 
+      - name: Lint package exports and TypeScript resolution (publint + attw)
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '22'
+        run: |
+          npx --yes publint
+          npx --yes @arethetypeswrong/cli --pack .
+
   bun:
     name: Bun ${{ matrix.os }}
     strategy:
